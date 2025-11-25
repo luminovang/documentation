@@ -1,6 +1,7 @@
 /.git
 .DS_Store
 git.ssh
+ssh.md
 .phpdoc
 .fleet
 .idea
