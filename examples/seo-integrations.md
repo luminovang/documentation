@@ -1,39 +1,37 @@
-# XML Sitemap and Schema Structured Data Generator Examples
+# Generating Sitemaps & Embedding Structured Data on Webpages
 
 ***
 
 ## Overview
 
-Schema &amp; Sitemap Examples, Website optimization guides using  Luminova's Structured Data and Sitemap Generation class.
+Configure sitemap generation and add structured data to page responses.
 
 ***
 
 ## Introduction
 
-In this guide, we'll explore both the **Sitemap** and **Schema** Generators, two powerful modules in Luminova designed to enhance your website's visibility and ranking in search engines.
-
-The `Schema` Generator helps you create structured data for SEO purposes, while the `Sitemap` Generator allows you to produce an XML sitemap containing all the links on your website.
+A sitemap lists the public URLs you want search engines to discover. Structured data describes the content of individual pages. Configure each independently, then inspect the generated sitemap or rendered HTML. See the [Embedding Structured Data and SEO Metadata](/url-audits-seo-tools/embedding-structured-data.md).
 
 ***
 
 ## Sitemap Example
 
-Sitemaps are typically generated using the `NovaKit` command-line tool. Before generating your sitemap, you'll need to configure basic settings such as defining URL patterns to ignore, setting the application's start URL, 
+Sitemaps are typically generated using the `NovaKit` command-line tool. Before generating your sitemap, you'll need to configure basic settings such as defining URL patterns to ignore, setting the application's start URL,
 specifying the maximum scan depth, and optionally configuring route patterns to capture the last modified date of pages.
 
 ### Sitemap Configuration
 
-To set up your sitemap, you'll need to edit the configuration file located at `/app/Config/Sitemap.php`. For more detailed guidance, please refer to the [Sitemap Generator Configuration](/configs/sitemap.md) documentation.
+To set up your sitemap, you'll need to edit the configuration file located at `/app/Config/Sitemap.php`. For more detailed guidance, please refer to the [Sitemap Generator Configuration](/application-configurations/sitemap.md) documentation.
 
 ```php
 // /app/Config/Sitemap.php
 
 namespace App\Config;
 
-use Luminova\Base\Configuration;
+use Luminova\Base\AbstractConfig;
 
-final class Sitemap extends Configuration
-{ 
+final class Sitemap extends AbstractConfig
+{
     /**
      * Maximum depth for scanning URLs.
      * Set to 0 for unlimited scanning.
@@ -48,8 +46,11 @@ final class Sitemap extends Configuration
     /**
      * Patterns of URLs to ignore during the scan.
      */
+    /**
+     * @var string[]
+     */
     public array $ignoreUrls = [
-        '*/blog/edit/*', 
+        '*/blog/edit/*',
         '*/admin/*',
         '*/foo/*'
     ];
@@ -57,7 +58,7 @@ final class Sitemap extends Configuration
     /**
      * Patterns to identify pages and determine their last modified timestamps.
      *
-     * @var array<string,string> $viewUrlPatterns
+     * @var array<string, string> $viewUrlPatterns
      */
     public array $viewUrlPatterns = [
         'index' => '/',
@@ -116,9 +117,9 @@ php novakit sitemap
 
 ## Schema Example
 
-The Schema Generator allows you to define default settings that can be overridden on a per-page basis. 
-To configure the default options, edit the file located at `/app/Config/Schema.php`. 
-For a deeper understanding, refer to the [Schema Structured Data Configuration](/configs/structured-data.md) documentation.
+The Schema Generator allows you to define default settings that can be overridden on a per-page basis.
+To configure the default options, edit the file located at `/app/Config/Schema.php`.
+For a deeper understanding, refer to the [Schema Structured Data Configuration](/application-configurations/structured-data.md) documentation.
 
 ### Schema Setup
 
@@ -131,10 +132,10 @@ Here's an example using the application's `__construct` method:
 
 namespace App;
 
-use Luminova\Component\Seo\Schema;
-use Luminova\Foundation\Core\Application as CoreApplication;
+use Luminova\Components\Seo\Schema;
+use Luminova\Foundation\Core\AbstractApplication;
 
-class Application extends CoreApplication 
+class Application extends AbstractApplication
 {
     /**
      * @var Schema $schema
@@ -145,9 +146,9 @@ class Application extends CoreApplication
     {
         $this->schema = new Schema();
         parent::__construct();
-        
+
         // Set your preferred canonical version
-        //$this->schema->setCanonical(APP_WWW_URL, $this->getView()); // Using www version 
+        //$this->schema->setCanonical(APP_WWW_URL, $this->getView()); // Using www version
         $this->schema->setCanonical(APP_URL, $this->getView());
     }
 }
@@ -160,10 +161,10 @@ Alternatively, you can use the `onCreate` method:
 
 namespace App;
 
-use Luminova\Component\Seo\Schema;
-use Luminova\Foundation\Core\Application as CoreApplication;
+use Luminova\Components\Seo\Schema;
+use Luminova\Foundation\Core\AbstractApplication;
 
-class Application extends CoreApplication 
+class Application extends AbstractApplication
 {
     /**
      * @var Schema|null $schema
@@ -192,11 +193,11 @@ After setting up the `Schema` in your application controller, you can include it
 namespace App\Controllers\Http;
 
 use App\Models\BlogModel;
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class BlogController extends Controller
+class BlogController extends AbstractController
 {
-    public function blog(string $id, BlogModel $blog): int 
+    public function blog(string $id, BlogModel $blog): int
     {
         $this->app->schema->setObject([
             'isArticle' => true,
@@ -227,17 +228,17 @@ Now within your `template` view file in `/resources/Views/`, call the schema met
 ```html
 <!-- /resources/Views/blog.php -->
 <!DOCTYPE html>
-<html lang="en"> 
+<html lang="en">
 <head>
-    <?= $this->app->schema->getHeadTags() . $this->app->schema->getJsonLdScript();?> 
+    <?= $this->app->schema->getHeadTags() . $this->app->schema->getJsonLdScript();?>
     <title><?= $this->app->schema->getTitle();?></title>
-</head> 
+</head>
 
-<body class="blog-page">    
+<body class="blog-page">
     <div class="container">
         <h1>Your Blog Title</h1>
 		<p>Your Blog Body</p>
     </div>
 </body>
-</html> 
+</html>
 ```

@@ -1,21 +1,23 @@
-# Push Notification Service Examples
+# Send Firebase Push Notifications from Luminova
 
 ***
 
 ## Overview
 
-Comprehensive Guide to Using Luminova's Firebase Cloud Messaging for Push Notifications
+Build Firebase Cloud Messaging payloads for devices, topics, and topic conditions, including platform-specific options.
 
 ***
 
 ## Introduction
 
-This section provides code snippets illustrating how to use the `Notification` class to send notifications via Firebase.
+Configure a Firebase project and keep its service account credentials outside the public directory. Start with one test registration token or topic. Set `validateOnly` to `true` when you want Firebase to validate a payload before delivery. See the [Send Firebase Cloud Messages with Luminova](/notifications/firebase.md).
+
+***
 
 ### Requirements
 
 1. **Firebase Account**: Create a [Firebase account](https://firebase.google.com/) and a project.
-2. **Firebase SDK**: Install the Firebase SDK in your project.
+2. **Firebase SDK**: Run `composer require kreait/firebase-php` from the project root.
 
 #### 1. Create a Firebase Project
 
@@ -24,16 +26,15 @@ This section provides code snippets illustrating how to use the `Notification` c
 
 #### 2. Add Firebase to Your App
 
-- Setup your application or website to receive push notification.
-- Download your service account `JSON` file and place it in `/writeable/credentials/` directory.
+- Configure your app or website to receive messages. Copy a registration token from a test device for the first example.
+- Save the service account JSON in `/writeable/credentials/`. Keep it out of version control and outside the public document root.
 
 ***
 ### Initialization
 
-Initialize Luminova Firebase Notification module, if your service account name is difference from `ServiceAccount.json`, then you must specify the name with extension type in constructor Initialization.
+Create one `Notification` instance. It uses `ServiceAccount.json` by default. Pass the filename to the constructor if you saved the credentials under a different name.
 
-```php 
-<?php 
+```php
 use Luminova\Notifications\Firebase\Notification;
 
 // Instantiate the Notification class
@@ -44,19 +45,22 @@ $notification = new Notification();
 
 ### Simple Configuration
 
-The following examples demonstrate how to send notifications using a simple configuration array. 
+The following examples demonstrate how to send notifications using a simple configuration array.
 For more advanced use cases, consider using the `Message` model or `Full Array` configuration to create a notification payload object.
+
+Use a fresh copy of this base configuration for each example. Each send method expects its own target.
 
 #### Example Configuration
 
-```php 
-<?php 
+```php
 $simpleConfig = [
     'title' => "New Notification Title",
     'body' => "This is a new notification message",
     'image' => 'https://example.com/assets/images/foo.png'
 ];
 ```
+
+***
 
 ### Sending Notifications
 
@@ -65,12 +69,12 @@ $simpleConfig = [
 Send a notification to a single device token using the simple configuration array.
 
 ```php
-<?php 
-$simpleConfig['token'] = 'DEVICE_TOKEN';
-$notify = $notification->send($simpleConfig);
+$config = $simpleConfig;
+$config['token'] = 'DEVICE_TOKEN';
+$notify = $notification->send($config);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -81,14 +85,14 @@ if ($notify->isDone()) {
 Send a notification to multiple device tokens using the simple configuration array.
 
 ```php
-<?php 
-$simpleConfig['tokens'] = [
+$config = $simpleConfig;
+$config['tokens'] = [
     'DEVICE_TOKEN_1', 'DEVICE_TOKEN_2', // Add more tokens as needed
 ];
-$notify = $notification->broadcast($simpleConfig);
+$notify = $notification->broadcast($config);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -99,12 +103,12 @@ if ($notify->isDone()) {
 Send a notification to all devices subscribed to a specific topic using the simple configuration array.
 
 ```php
-<?php 
-$simpleConfig['topic'] = 'NEW_PRODUCT_AVAILABLE';
-$notify = $notification->channel($simpleConfig);
+$config = $simpleConfig;
+$config['topic'] = 'NEW_PRODUCT_AVAILABLE';
+$notify = $notification->channel($config);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -115,12 +119,12 @@ if ($notify->isDone()) {
 Send a notification to devices that match certain conditions based on topic subscriptions.
 
 ```php
-<?php 
-$simpleConfig['conditions'] = "'ADMINS' in topics && !('USERS' in topics)";
-$notify = $notification->condition($simpleConfig);
+$config = $simpleConfig;
+$config['conditions'] = "'ADMINS' in topics && !('USERS' in topics)";
+$notify = $notification->condition($config);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -130,13 +134,14 @@ if ($notify->isDone()) {
 
 ## Configuration Model
 
-The `Message` model allows you to configure notifications with various options to suit different platforms and use cases. 
+The `Message` model allows you to configure notifications with various options to suit different platforms and use cases.
 Below is an example of how to create and configure a `Message` object. Refer to the  [official documentation](/notifications/message.md) for all available methods.
+
+Use a fresh `Message` configured as shown below for each target example. The custom fields that follow illustrate payload structure separately.
 
 ### Basic Configuration
 
-```php 
-<?php 
+```php
 use Luminova\Notifications\Models\Message;
 
 $message = (new Message())->setImageUrl('https://example.com/assets/images/foo.png')
@@ -144,7 +149,7 @@ $message = (new Message())->setImageUrl('https://example.com/assets/images/foo.p
     ->setBody('Notification Body')
     ->setClickAction('MainActivity')
     ->setBadgeCount(1)
-    ->setColor('#eeee')
+    ->setColor('#eeeeee')
     ->setVibration([200, 100, 200])
     ->setSound('dingbong.aiff')
     ->setPlatform(Message::ANDROID)
@@ -154,11 +159,12 @@ $message = (new Message())->setImageUrl('https://example.com/assets/images/foo.p
     ->setPriority('normal')
     ->setTag('tag-name')
     ->setTtl('3s')
-    ->setAnalytic('analytic-id')
-    ->setRaw(true); // If you want to send a custom notification payload without building the payload 
+    ->setAnalytic('analytic-id');
 ```
 
 In this example, the `Message` object is configured with properties such as `title`, `body`, `image`, `clickAction`, and platform-specific settings.
+
+***
 
 ### Adding More Configuration
 
@@ -168,8 +174,7 @@ You can add custom data and platform-specific configurations to the `Message` ob
 
 To add key-value pairs to the data payload of the notification.
 
-```php 
-<?php 
+```php
 $message->addData('data-key', 'data-key-value');
 ```
 
@@ -187,8 +192,7 @@ This will add a custom data field to the notification.
 
 To add Android-specific configuration options:
 
-```php 
-<?php 
+```php
 $message->addAndroid('foo-key', 'foo-key-value');
 ```
 
@@ -206,8 +210,7 @@ This will add the specified key-value pair under the Android configuration.
 
 To add APNs (Apple Push Notification service) specific configuration.
 
-```php 
-<?php 
+```php
 $message->addApns('foo-key', 'foo-key-value');
 ```
 
@@ -225,8 +228,7 @@ This will add the specified key-value pair under the APNs configuration:
 
 To add WebPush specific configuration options:
 
-```php 
-<?php 
+```php
 $message->addWebpush('foo-key', 'foo-key-value');
 ```
 
@@ -244,8 +246,7 @@ This will add the specified key-value pair under the WebPush configuration:
 
 To add general notification-specific configuration options:
 
-```php 
-<?php 
+```php
 $message->addNotification('foo-key', 'foo-key-value');
 ```
 
@@ -267,8 +268,7 @@ You can also add nested configuration options to target specific sub-properties 
 
 #### Adding Nested Configuration for General Use
 
-```php 
-<?php 
+```php
 $message->addNested('foo.bar.baz.boz.bra', 'bra value');
 ```
 
@@ -290,8 +290,7 @@ This will add the nested configuration as follows:
 
 #### Adding Nested Configuration for Android
 
-```php 
-<?php 
+```php
 $message->addNested('android.light_settings.light_on_duration', '3.5s');
 ```
 
@@ -309,8 +308,7 @@ This will add the nested configuration to the Android settings:
 
 #### Adding Nested Configuration for APNs
 
-```php 
-<?php 
+```php
 $message->addNested('apns.payload.aps.category', 'GAME_INVITATION');
 ```
 
@@ -332,23 +330,24 @@ These examples demonstrate how to add various configurations to your `Message` o
 
 ***
 
+***
+
 ### Sending Notifications from the Model
 
-The following examples demonstrate how to send notifications using the `Message` model. 
+The following examples demonstrate how to send notifications using the `Message` model.
 This approach provides a more structured and customizable way to configure and send notifications compared to using simple configuration arrays.
 
 #### Sending Notification to a Single Device Token
 
 To send a notification to a single device token, set the token on the `Message` object and use the `send` method.
 
-```php 
-<?php 
+```php
 $message->setToken('DEVICE_TOKEN');
 
 $notify = $notification->send($message);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -358,13 +357,12 @@ if ($notify->isDone()) {
 
 To send a notification to all devices subscribed to a specific topic, set the topic on the `Message` object and use the `channel` method.
 
-```php 
-<?php 
+```php
 $message->setTopic('NEW_PRODUCT_AVAILABLE');
 $notify = $notification->channel($message);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -374,15 +372,14 @@ if ($notify->isDone()) {
 
 To broadcast a notification to multiple device tokens, set the tokens on the `Message` object and use the `broadcast` method.
 
-```php 
-<?php 
+```php
 $message->setTokens([
     'Token1', 'Token2', // Add more tokens as needed
 ]);
 $notify = $notification->broadcast($message);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -392,13 +389,12 @@ if ($notify->isDone()) {
 
 To send a notification based on conditions that match specific topics, set the conditions on the `Message` object and use the `condition` method.
 
-```php 
-<?php 
+```php
 $message->setConditions("'ADMINS' in topics && !('USERS' in topics)");
 $notify = $notification->condition($message);
 
 if ($notify->isDone()) {
-    echo 'Notification was successfully sent.';
+    echo 'Firebase returned a send report.';
 } else {
     var_dump($notify->getReport());
 }
@@ -408,7 +404,7 @@ if ($notify->isDone()) {
 
 ### Full Array Configuration
 
-This section provides a comprehensive structure for configuring notification payloads using an array. 
+This section provides a comprehensive structure for configuring notification payloads using an array.
 This method allows for detailed customization of the notification for different platforms and scenarios.
 
 #### Platform Key Values
@@ -420,8 +416,7 @@ This method allows for detailed customization of the notification for different 
 
 ### Example Configuration Array
 
-```php 
-<?php 
+```php
 $config = [
     'platform'   => 1, // Default platform
     'raw'        => false, // Send raw notification payload
@@ -448,8 +443,8 @@ $config = [
 ```
 
 > **Important Notes**
-> *Mutually Exclusive Keys:* You cannot use `topic`, `conditions`, `token`, and `tokens` keys together in one configuration. 
-> Select the key based on the target recipient(s) of the notification. 
+> *Mutually Exclusive Keys:* You cannot use `topic`, `conditions`, `token`, and `tokens` keys together in one configuration.
+> Select the key based on the target recipient(s) of the notification.
 > > Additionally if `raw` is enabled, you don't need to include `platform` key in your array.
 
 - **topic**: For sending notifications to all subscribers of a topic.
@@ -459,5 +454,5 @@ $config = [
 
 ### Summary
 
-Using the full array configuration allows for control over your notifications, ensuring they are targeted to the appropriate platform and recipients. 
-Adjust the array to fit your specific needs, making sure to adhere to the mutually exclusive key restrictions for targeting your audience accurately. 
+Using the full array configuration allows for control over your notifications, ensuring they are targeted to the appropriate platform and recipients.
+Adjust the array to fit your specific needs, making sure to adhere to the mutually exclusive key restrictions for targeting your audience accurately.

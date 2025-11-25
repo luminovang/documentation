@@ -1,39 +1,32 @@
-# HTTP Routing Implementation Examples
+# Define and Test HTTP Routes
 
 ***
 
 ## Overview
 
-Explore practical examples of HTTP routing in Luminova. Learn how to define routes, use attributes, handle dynamic URI segments, and implement controllers for web requests.
+Connect URLs to controllers and closures, capture URI values, and return views or JSON.
 
 ***
 
 ## Introduction
 
-This page shows **different examples of using Luminova HTTP routing with a View Controller**.
-For deeper understanding, see these references first:
+Choose a routing style before copying an example. Attribute routes live on controller methods. Method-based routes live in a route context file. Start with a simple GET route, then add middleware, parameters, or a response body. See the [HTTP Request Routing](/routing/http-requests-routing.md).
 
-* [HTTP Controller](/controllers/http-controller.md)
-* [Routing System Overview](/routing/system.md)
-* [HTTP Routing](/routing/http.md)
-* [Attribute Routing](/attributes.md)
-* [Dynamic Placeholders](/routing/dynamic-uri-placeholder.md)
-
----
+***
 
 ## Examples
 
 ### Method-Based Routes
 
 When you are **not using attribute routing**, you define your URI prefixes in `/public/index.php`.
-To learn more about prefixes and context files, see [Routing URI Prefix](/routing/uri-prefix.md).
+To learn more about prefixes and context files, see [Method-Based Routing and URI Prefixing](/routing/method-based-routing-definition.md).
 
 **Example:**
 The following setup maps any request URI prefix starting with:
 
 - `/admin` to the `routes/admin.php` file.
 - `/api` to the `routes/api.php` file.
-- While the `Prefix::WEB` is global fall all URI prefix that doesn't have a custom handler
+- Requests without a custom prefix use the default `web` context.
 
 So visiting `https://example.com/admin/` will automatically load that route file.
 
@@ -42,38 +35,35 @@ So visiting `https://example.com/admin/` will automatically load that route file
 
 use Luminova\Boot;
 use Luminova\Routing\Prefix;
+use App\Errors\Controllers\AppError;
 
-Boot::http()->router->context(
-    new Prefix(Prefix::WEB, [ErrorController::class, 'onWebError']),
-    new Prefix(Prefix::API, [ErrorController::class, 'onApiError']),
-    new Prefix('admin', [ErrorController::class, 'onAdminError'])
-)->run();
+Boot::http()->router->context([
+    new Prefix(Prefix::WEB, [AppError::class, 'onWebError']),
+    new Prefix(Prefix::API, [AppError::class, 'onApiError']),
+    new Prefix('admin', [AppError::class, 'onAdminError'])
+])->run();
 ```
 
 > **Note:**
-> Do not rename the default `Context::WEB` route. Changing its name can cause unexpected errors in your application.
+> Do not rename the default `Prefix::WEB` route. Changing its name can cause unexpected errors in your application.
 
----
+***
 
 #### Route context file
 
 Every URI prefix you register can have a matching file in `/routes/`.
 For example, the `admin` prefix above corresponds to `/routes/admin.php`.
-Inside this file, you define all routes under `/admin/` using the global `$router` instance.
+Inside this file, you define all routes under `/admin/` using the static methods on `Router`.
 
 ```php
 // /routes/admin.php
 
-/**
- * Available in file scope
- * 
- * @var Luminova\Routing\Router $router
- */
+use Luminova\Routing\Router;
 
-$router->get('/admin/', 'AdminController::index');
+Router::get('/admin/', 'AdminController::index');
 ```
 
----
+***
 
 ### Attribute-Based Routes
 
@@ -82,20 +72,20 @@ Instead, you define them directly inside your controller class using the `#[Pref
 
 **Global Website Controller Example:**
 
-The following controller automatically handles all website requests (except `/api/...` and `/admin/...`) and uses `ErrorController::onWebError` for global error handling, if an error occurs.
+The following controller automatically handles all website requests (except `/api/...` and `/admin/...`) and uses `AppError::onWebError` for global error handling, if an error occurs.
 
 ```php
 // /app/Controllers/Http/Controller.php
 
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Prefix;
-use App\Errors\Controllers\ErrorController;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
 // Exclude /api and /admin from this controller
-#[Prefix(pattern: '/(:base)', exclude: ['api', 'admin'], onError: [ErrorController::class, 'onWebError'])]
-class MainController extends Controller
+#[Prefix(pattern: '/(:base)', exclude: ['api', 'admin'], onError: [AppError::class, 'onWebError'])]
+class MainController extends AbstractController
 {
     // Define controller methods here
 }
@@ -110,18 +100,18 @@ Define controller to handle all URI prefix with (`admin`).
 
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Prefix;
-use App\Errors\Controllers\ErrorController;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Prefix(pattern: '/admin/(:root)', onError: [ErrorController::class, 'onWebError'])]
-class AdminController extends Controller
+#[Prefix(pattern: '/admin/(:root)', onError: [AppError::class, 'onWebError'])]
+class AdminController extends AbstractController
 {
     // Define controller methods here
 }
 ```
 
----
+***
 
 **Custom API Prefix Controller Example:**
 
@@ -132,21 +122,21 @@ Define controller to handle all URI prefix with (`api`).
 
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Prefix;
-use App\Errors\Controllers\ErrorController;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
 // Optionally restrict with version code e.g /api/1.0.0
-// #[Prefix(pattern: '/api/(:version)', onError: [ErrorController::class, 'onApiError'])]
+// #[Prefix(pattern: '/api/(:version)', onError: [AppError::class, 'onApiError'])]
 
-#[Prefix(pattern: '/api/(:root)', onError: [ErrorController::class, 'onWebError'])]
-class RestController extends Controller
+#[Prefix(pattern: '/api/(:root)', onError: [AppError::class, 'onWebError'])]
+class RestController extends AbstractController
 {
     // Define controller methods here
 }
 ```
 
----
+***
 
 With attribute routing, your `index.php` setup stays clean because the router automatically reads prefixes from attributes:
 
@@ -162,7 +152,7 @@ Boot::http()->router->context()->run();
 
 ## Middlewares
 
-Middleware lets you intercept incoming requests **before they reach your controllers**.
+Middleware allows you to intercept incoming requests **before they reach your controllers**.
 This is useful for tasks like authentication, access control, or pre-processing.
 
 If middleware fails (returns an error), **the controller will never be called** — instead, the defined error handler will run.
@@ -172,7 +162,7 @@ Middleware should return:
 * `STATUS_SUCCESS` (allow request to proceed)
 * `STATUS_ERROR` (block request and trigger error)
 
----
+***
 
 ### Using middleware with a route attribute
 
@@ -184,7 +174,7 @@ We assume that the session object is available as `$this->app->session` inside y
 
 use Luminova\Attributes\Route;
 
-#[Route('/(:root)', methods: ['ANY'], middleware: Route::HTTP_BEFORE_MIDDLEWARE)]
+#[Route('/(:root)', methods: ['ANY'], middleware: Route::BEFORE_MIDDLEWARE)]
 public function middleware(): int
 {
     if ($this->app->session->isOnline()) {
@@ -195,7 +185,7 @@ public function middleware(): int
 }
 ```
 
----
+***
 
 ### Using middleware with method-based routing
 
@@ -204,10 +194,12 @@ If you're not using attributes, you can attach middleware directly in your route
 ```php
 // /routes/web.php
 
-$router->middleware('ANY', '/(:root)', 'MyController::middleware');
+use Luminova\Routing\Router;
+
+Router::middleware('ANY', '/(:root)', 'MyController::middleware');
 ```
 
----
+***
 
 ### Using middleware with a closure
 
@@ -216,7 +208,9 @@ You can also define middleware inline using a closure:
 ```php
 // /routes/web.php
 
-$router->middleware('ANY', '/(:root)', static function (App\Application $app): int {
+use Luminova\Routing\Router;
+
+Router::middleware('ANY', '/(:root)', static function (App\Application $app): int {
     if ($app->session->isOnline()) {
         return STATUS_SUCCESS;
     }
@@ -230,12 +224,14 @@ $router->middleware('ANY', '/(:root)', static function (App\Application $app): i
 You can also define middleware in the router's `bind` method to apply it to grouped routes.
 
 ```php
+use Luminova\Routing\Router;
+
 // /routes/web.php
-		 
-$router->bind('/user', static function() use($router, $app): void {
+
+Router::bind('/user', static function() use ($app): void {
     // In group global scope.
-	$router->middleware('ANY', '/(:root)', 'MyController::middleware');
-	$router->get('/profile', 'MyController::profile');
+	Router::middleware('ANY', '/(:root)', 'MyController::middleware');
+	Router::get('/profile', 'MyController::profile');
 });
 ```
 
@@ -248,7 +244,7 @@ You call the `view()->render()` method to display a template and pass any variab
 
 Here's how to set up a simple landing page route.
 
----
+***
 
 ### Rendering with an attribute
 
@@ -262,13 +258,13 @@ use Luminova\Attributes\Route;
 #[Route('/', methods: ['GET'])]
 public function index(): int
 {
-    return $this->app->view->view('index')->render([
+    return $this->tpl->view('index')->render([
         'title' => 'Home Page'
     ]);
 }
 ```
 
----
+***
 
 ### Rendering with method-based routing
 
@@ -279,24 +275,28 @@ You can also render templates inside a route context file such as `/routes/web.p
 ```php
 // /routes/web.php
 
-$router->get('/', 'MainController::index');
+use Luminova\Routing\Router;
+
+Router::get('/', 'MainController::index');
 ```
 
----
+***
 
 **Using a closure handler:**
 
 ```php
 // /routes/web.php
 
-$router->get('/', static function (App\Application $app): int {
-    return $app->view->view('index')->render([
+use Luminova\Routing\Router;
+
+Router::get('/', static function (App\Application $app): int {
+    return (new \Luminova\Template\View($app))->view('index')->render([
         'title' => 'Home Page'
     ]);
 });
 ```
 
----
+***
 
 ## 5. REST API responses
 
@@ -304,7 +304,7 @@ While `Luminova\Template\View` can technically output JSON or other formats (as 
 
 For APIs, it's better to use the `Luminova\Template\Response` or global `response()` helper to return JSON, XML, or any other structured format directly — without creating a template file.
 
----
+***
 
 ### Returning JSON with an attribute
 
@@ -317,14 +317,14 @@ use Luminova\Template\Response;
 #[Route('/api/info', methods: ['GET'])]
 public function info(): int
 {
-    return (new Response(200))->json([
+    return (new Response(status: 200))->json([
         'status' => 'OK',
         'title' => 'Home Page'
     ]);
 }
 ```
 
----
+***
 
 #### Returning a response object instead
 
@@ -345,34 +345,38 @@ use Luminova\Template\Response;
 #[Route('/api/info', methods: ['GET'])]
 public function info(): Response
 {
-    return (new Response(200))->content([
+    return new Response(content: [
         'status' => 'OK',
         'title' => 'Home Page'
     ]);
 }
 ```
 
----
+***
 
 ### Returning JSON with method-based routing
 
 ```php
 // /routes/api.php
 
-$router->get('/api/info', 'RestController::info');
+use Luminova\Routing\Router;
+
+Router::get('/api/info', 'RestController::info');
 ```
 
----
+***
 
 ### Returning JSON with a closure
 
 ```php
 // /routes/api.php
 
+use Luminova\Routing\Router;
+
 use Luminova\Template\Response;
 
-$router->get('/api/info', static function () use ($app): int {
-    return (new Response (200))->json([
+Router::get('/api/info', static function () use ($app): int {
+    return (new Response(status: 200))->json([
         'status' => 'OK',
         'title' => 'Home Page'
     ]);
@@ -403,34 +407,36 @@ use Luminova\Attributes\Route;
 #[Route('/user/(:username)', methods: ['GET'])]
 public function profile(string $username): int
 {
-    return $this->app->view->view('user.profile')->render([
+    return $this->tpl->view('user.profile')->render([
         'username' => $username,
         'user' => (new User())->find($username)
     ]);
 }
 ```
 
----
+***
 
 ### Capturing segments with method-based routing
 
 ```php
 // /routes/web.php
 
-$router->get('/user/(:username)', 'Controller::profile');
+use Luminova\Routing\Router;
+
+Router::get('/user/(:username)', 'Controller::profile');
 ```
 
 > These examples capture a dynamic username from the URL and pass it to the controller method to fetch and display the user profile.
 
----
+***
 
 ### Handling request methods with an attribute
 
 ```php
 // /app/Controllers/Http/RequestController.php
 
-use Luminova\Attributes\Route;
 use App\Models\User;
+use Luminova\Attributes\Route;
 
 #[Route('/user/(:username)', methods: ['POST'])]
 public function update(string $username): int
@@ -450,14 +456,16 @@ public function update(string $username): int
 }
 ```
 
----
+***
 
 ### Handling requests methods with method-based routing
 
 ```php
 // /routes/user.php
 
-$router->post('/user/(:username)', 'RequestController::update');
+use Luminova\Routing\Router;
+
+Router::post('/user/(:username)', 'RequestController::update');
 ```
 
 ***
@@ -473,7 +481,7 @@ Show how to point multiple URLs to the same controller method — useful for leg
 
 ```php
 #[Route('/about', methods: ['GET'], aliases: ['/about-us', '/company/about'])]
-public function about(): int 
+public function about(): int
 {
     return $this->view('about');
 }
@@ -486,16 +494,16 @@ You can bind all `/user/...` routes to a single block in your route file:
 ```php
 // /routes/web.php
 
-use Luminova\Routing\Router;
 use App\Application;
+use Luminova\Routing\Router;
 
-$router->bind('/user/(:root)', function (Router $router, Application $app) {
-    $router->get('/', 'UserController::dashboard');
-    $router->get('/(:username)', 'UserController::profile');
+Router::bind('/user/(:root)', function (Application $app) {
+    Router::get('/', 'UserController::dashboard');
+    Router::get('/(:username)', 'UserController::profile');
 });
 ```
 
----
+***
 
 ### Using separate route attributes
 
@@ -523,7 +531,7 @@ public function profile(string $username): int
 }
 ```
 
----
+***
 
 ### Using multiple route attributes on one method
 
@@ -554,7 +562,7 @@ public function user(?string $username = null): int
 }
 ```
 
----
+***
 
 #### 2. Use an optional placeholder
 
@@ -580,7 +588,7 @@ public function user(?string $username = null): int
 }
 ```
 
----
+***
 
 #### 3. Define route aliases
 
@@ -626,18 +634,18 @@ If all views in a controller should come from the same folder, call `setFolder()
 ```php
 // /app/Controllers/Http/UserController.php
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class UserController extends Controller 
+class UserController extends AbstractController
 {
-    protected function onCreate(): void 
+    protected function onCreate(): void
     {
-        $this->app->view->setFolder('users');
+        $this->tpl->setFolder('users');
     }
 }
 ```
 
----
+***
 
 ### Setting a custom view folder in a controller method
 
@@ -648,9 +656,9 @@ Example:
 ```php
 // /app/Controllers/Http/UserController.php
 
-use Luminova\Base\ControllerController;
+use Luminova\Base\Http\AbstractController;
 
-class UserController extends ontroller 
+class UserController extends AbstractController
 {
     public function dashboard(): int
     {
@@ -659,14 +667,14 @@ class UserController extends ontroller
 
     public function profile(): int
     {
-        return $this->app->view->setFolder('users')
+        return $this->tpl->setFolder('users')
             ->view('profile')
             ->render();
     }
 }
 ```
 
----
+***
 
 ### Setting a custom folder inside a route context
 
@@ -675,26 +683,19 @@ You can also set folders in `routes/web.php` or similar files:
 ```php
 // /routes/web.php
 
+use Luminova\Template\View;
 use Luminova\Routing\Router;
-use App\Application;
 
-// Set globally for the entire route file
-$app->view->setFolder('users');
-
-$router->bind('/user', static function() use ($router, $app): void {
-    // Set for all routes in this group
-    $app->view->setFolder('users');
-
-    $router->get('/', static function() use ($app): int {
-        // Or set only for this route before rendering
-        return $app->view->setFolder('users')
+Router::bind('/user', static function () use ($app): void {
+    Router::get('/', static function () use ($app): int {
+        return (new View($app))->setFolder('users')
             ->view('dashboard')
             ->render();
     });
 });
 ```
 
----
+***
 
 **Why use this?**
 

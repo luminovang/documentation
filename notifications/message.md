@@ -1,303 +1,254 @@
-# Firebase Notification Message Model
+# Build Firebase Notification Payloads
 
 ***
 
 ## Overview
 
-Build Firebase notification message payload configurations using the Luminova Message model.
+Build Firebase Cloud Messaging payloads with notification content, custom data, and Android, APNs, or Web Push settings.
 
 ***
 
 ## Introduction
 
-The notification `Message` model enables you to build a notification payload efficiently. It provides various methods to add custom fields to the notification payload, to customize your application requirements and platform configuration settings.
+Use `Luminova\Notifications\Models\Message` to prepare the data passed to the [Firebase messaging client](/notifications/firebase.md). Choose a destination, set the content, and add any platform-specific configuration needed by your application.
 
 ***
 
 ## Class Definition
 
-* Class namespace: `Luminova\Notifications\Models\Message`
-* This class is marked as **final** and can't be subclassed
-* This class is a **Final class**
+* Full namespace: `Luminova\Notifications\Models\Message`
+* This class is final.
 
 ***
 
 ## Constants
 
-This constants represent platform specific notifications configuration.
-
-| Constant | Visibility | Type | Value |
-|:---------|:-----------|:-----|:------|
-|`DEFAULT`|public|int|1|
-|`ANDROID`|public|int|2|
-|`APN`|public|int|3|
-|`WEBPUSH`|public|int|4|
-
-## Methods
-
-#### Example Usage
-
-```php
-<?php
-use Luminova\Notifications\Models\Message;
-
-$message = new Message();
-$message->setPlatform(Message::ANDROID)
-  ->setRaw(false)
-  ->setToken('your_single_notification_token')
-  ->setTopic('your_topic')
-  ->setTokens(['token1', 'token2'])
-  ->add('foo', 'value', 'android')
-  ->add('bar', [
-	'baz' => 1,
-	'bra' => 'foo'
-  ])
-  ->addNested('foo.bar.baz', 'baz value')
-  ->addData('key', 'value1')
-  ->addAndroid('key', 'value')
-  ->addApns('key', 'value')
-  ->addWebpush(['key' => 'value'])
-  ->setFcmOptions(['key' => 'value'])
-  ->setNotification([
-      'title' => 'Your Notification Title',
-      'body' => 'Your Notification Message',
-      'image' => 'https://example.com/image.png'
-  ]);
-```
+| Constant | Type | Value |
+| --- | --- | --- |
+| `DEFAULT` | `string` | `'default'` |
+| `ANDROID` | `string` | `'android'` |
+| `APN` | `string` | `'apns'` |
+| `WEBPUSH` | `string` | `'webpush'` |
 
 ***
 
-### APNs Payload Example 
+## Build a Message
+
+Use the setter methods or pass an array with the same configuration to `Message::fromArray()`. The example below prepares a topic message with an APNs badge and a custom data field.
 
 ```php
-<?php 
-use Luminova\Notifications\Firebase\Notification;
 use Luminova\Notifications\Models\Message;
-use Luminova\Exceptions\AppException;
 
-$message = (new Message())->setPlatform(Message::APN)
-	->setTopic('FORUM_CHAT')
-	->addNested('apns.payload.aps', [
-		'badge' => 1,
-		'mutable-content' => 1,
-		'content-available' => 1,
-		'sound' => 'default'
-	])
-	->add('data', [
-		'type' => 'chat',
-		'senderId' => 'some-user-id',
-		'imageLink' => 'https://example.com/assets/images/picture.jpg'
-	])
-	->setImageUrl('https://example.com/image.png')
-	->setNotification([
-		'title' => 'Hello Forum!',
-		'body' => 'Am new here, below is my picture.'
-	]);
-	
-try{
-	$notification = (new Notification())->channel($message);
-	
-	if(!$notification->isDone() && is_array($notification->getReport())){
-		print_r($notification->getReport());
-	}
-
-	echo 'Notification sent';
-}catch(AppException $e){
-	logger('exception', $e->getMessage());
-}
+$message = Message::fromArray([
+    'platforms' => [Message::APN],
+    'topic' => 'announcements',
+    'notification' => [
+        'title' => 'Service update',
+        'body' => 'The maintenance window is complete.',
+    ],
+    'data' => ['category' => 'service'],
+    'apns' => [
+        'payload' => ['aps' => ['badge' => 1]],
+    ],
+]);
 ```
 
-### constructor
+Choose `platform` for one platform or `platforms` for a list. With neither field set, the constructor uses `Message::DEFAULT`. The messaging client applies Android, APNs, and Web Push configuration for this default. For direct control over the FCM request body, construct the message with `raw => true` and supply the Firebase target field and payload in that same array.
 
-Initialize new message model, you can optionally pass an array to build your notification payload from.
+| Configuration key | Purpose |
+| --- | --- |
+| `platform`, `platforms` | Select one platform identifier or a list of identifiers. The list takes precedence. |
+| `token`, `tokens`, `topic`, `conditions` | Set the destination for the corresponding messaging method. |
+| `notification` | Set display fields such as `title`, `body`, and `image`. |
+| `data` | Supply custom data as string keys and values. |
+| `android`, `apns`, `webpush` | Supply platform-specific configuration arrays. |
+| `headers` | Supply shared headers for APNs and Web Push. |
+| `raw` | Supply a complete FCM payload, including the destination. |
+
+***
+
+## Methods
+
+### __construct
+
+Initialize the message and its destination. The constructor reads `token`, `tokens`, `topic`, and `conditions` as destination fields. Put `title`, `body`, and `image` inside `notification`.
 
 ```php
-public __construct(?array $setter = null): mixed
+public function __construct(?array $options = null)
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
-|-----------|------|-------------|
-| `$setter` | **array&#124;null** | An optional array to initialize model from. |
+| --- | --- | --- |
+| `$options` | `array<string,mixed>&#124;null` | Message configuration. See [Build a Message](/notifications/message#lmv-docs-build-a-message). Defaults to `null`. |
 
-**Setter Fields**
+***
 
-- platform (int) Notification specific platform (default: 1).
-- raw `bool` - Send notification from your build payload or array without modifying.
-- token `string` - Single notification token, (required) if you are sending notification to a single device.
-- topic `string` - Single notification topic, (required) if you are sending notification to a topic/channel.
-- tokens `array<int,string>` -  Multiple notification tokens, (required) if you are sending notification to multiple device tokens.
-- data `array<string,mixed>` - Optional data to send with the notification.
-- android `array<string,mixed>` - Android specific configuration.
-- apns `array<string,mixed>` - APNs specific configuration.
-- webpush `array<string,mixed>` - WebPush specific configuration.
-- fcm_options `array<string,mixed>` - Optional firebase configurations.
-- notification `array<string,mixed>` - Notification payload information.
-  - - title (string) Notification title.
-  - - body (string) Notification message body.
-  - - image (string) Notification image URL.
+### fromArray
 
-**Setter Fields Array Example**
+Create a message from configuration.
 
 ```php
-<?php 
-$setter = [
-  'platform' => 1, // Default for all platforms
-  'raw' => false, // Default no raw payload
-  'token' => 'your_single_notification_token',
-  'topic' => 'your_topic',
-  'tokens' => ['token1', 'token2'],
-  'data' => ['key1' => 'value1', 'key2' => 'value2'],
-  'android' => [
-    'key' => 'value'
-  ],
-  'apns' => [
-    'key' => 'value'
-  ],
-  'webpush' => [
-    'key' => 'value'
-  ],
-  'fcm_options' => [
-    'key' => 'value'
-  ],
-  'notification' => [
-    'title' => 'Your Notification Title',
-    'body' => 'Your Notification Message',
-    'image' => 'https://example.com/image.png'
-  ]
-];
+public static function fromArray(array $configs): self
 ```
 
-**See Also:**
+**Parameters:**
 
-* [Learn more about Notification fields](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages#Notification)
-* [ Learn more about APNs specific configurations](https://firebase.google.com/docs/cloud-messaging/admin/send-messages#apns_specific_fields).
-* [Learn more about Android specific configurations](https://firebase.google.com/docs/cloud-messaging/admin/send-messages#android_specific_fields)
-* [Learn more about WebPush specific configurations](https://firebase.google.com/docs/cloud-messaging/admin/send-messages#webpush_specific_fields)
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$configs` | `array<string,mixed>` | Message configuration. See [Build a Message](/notifications/message#lmv-docs-build-a-message). |
+
+**Return:**
+
+`self` - A new message.
+
+***
+
+### has
+
+Check for a nonempty payload or metadata value.
+
+```php
+public function has(string $name): bool
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$name` | `string` | Field name, such as `android` or `data`. |
+
+**Return:**
+
+`bool` - True when the selected value is nonempty.
+
+***
+
+### hasAndroid
+
+Check whether the Android configuration array is nonempty.
+
+```php
+public function hasAndroid(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
+
+***
+
+### hasWebpush
+
+Check whether the Web Push configuration array is nonempty.
+
+```php
+public function hasWebpush(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
+
+***
+
+### hasApn
+
+Check whether the APNs configuration array is nonempty.
+
+```php
+public function hasApn(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
+
+***
+
+### hasData
+
+Check whether the custom data array is nonempty.
+
+```php
+public function hasData(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
+
+***
+
+### hasNotification
+
+Check whether the notification section array is nonempty.
+
+```php
+public function hasNotification(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
+
+***
+
+### hasFcmOption
+
+Check whether the FCM options array is nonempty.
+
+```php
+public function hasFcmOption(): bool
+```
+
+**Return:**
+
+`bool` - True when the array is nonempty.
 
 ***
 
 ### add
 
-The add method allows you to add key-value pairs to the notification payload. It supports nested payload structures and can merge values recursively if needed. If the root key is specified, the method ensures that the payload under the root is an array before adding or merging the key-value pair.
+Set a top-level payload field or write under a named section. When both the existing nested value and the supplied value are arrays, the method merges them recursively.
 
 ```php
-public add(string $key, mixed $value, string|null $root = null): self
+public function add(string $key, mixed $value, ?string $root = null): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **mixed** | The value to associate with the key. |
-| `$root` | **string&#124;null** | Optional root key for nested payloads, if `NUll`, the key will be store in payload root instead. and replace any existing key value. |
+| `$key` | `string` | The key to add. |
+| `$value` | `mixed` | The value to associate with the key. |
+| `$root` | `string&#124;null` | Parent field for a nested value. Defaults to `null`, which writes directly to the payload. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
-
-**Example**
-
-```php
-<?php
-use Luminova\Notifications\Models\Message;
-
-$message = new Message();
-
-// Add top-level key-value pair
-$message->add('title', 'New Message');
-
-// Add nested key-value pair
-$message->add('body', 'You have a new message', 'notification');
-
-// Add and merge array values
-$message->add('data', ['key1' => 'value1'], 'extra');
-$message->add('data', ['key2' => 'value2'], 'extra');
-```
-
-Example payload after additions
-
-```php
-[
-    'title' => 'New Message',
-    'notification' => [
-        'body' => 'You have a new message'
-    ],
-    'extra' => [
-        'data' => [
-            'key1' => 'value1',
-            'key2' => 'value2'
-        ]
-    ]
-]
-```
+`self` - The current message.
 
 ***
 
 ### addNested
 
-Add a nested configuration key-value pair to the payload using dot (.) notation string as a delimiter to represent the nested structure of keys.
-
-The `addNested` method is designed to enhance the addition of values to deeply nested structures within the payload. It parses a dot notation string to determine the nested keys and sets the provided value at the correct depth in the payload.
+Set a nested field using a dot-separated path such as `apns.payload.aps.badge`.
 
 ```php
-public addNested(string $keys, mixed $value): self
+public function addNested(string $keys, mixed $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$keys` | **string** | The dot-separated keys representing the nested structure. |
-| `$value` | **mixed** | The value to set at the specified nested location. It can be of any type (string, array, etc.). |
+| `$keys` | `string` | The dot-separated keys representing the nested structure. |
+| `$value` | `mixed` | The value to set at the specified nested location. It can be of any type (string, array, etc.). |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining. Returns the updated instance of the class, allowing method chaining.
-
-**Example**
-
-Add a value to a deeply nested structure using dot notation.
-
-```php
-<?php
-use Luminova\Notifications\Models\Message;
-
-$message = new Message();
-$message->addNested('notification.alerts.urgent', 'Immediate attention required');
-```
-Example payload after addition.
-
-```php
-[
-  'notification' => [
-      'alerts' => [
-          'urgent' => 'Immediate attention required'
-      ]
-  ]
-];
-```
-Chain multiple additions
-
-```php
-$message->addNested('notification.alerts.low', 'Routine checkup')
-  ->addNested('notification.alerts.medium', 'Scheduled maintenance');
-```
-Example payload after chaining additions.
-
-```php
-[
-  'notification' => [
-      'alerts' => [
-          'urgent' => 'Immediate attention required',
-          'low' => 'Routine checkup',
-          'medium' => 'Scheduled maintenance'
-      ]
-  ]
-];
-```
+`self` - The current message.
 
 ***
 
@@ -306,19 +257,19 @@ Example payload after chaining additions.
 Add APNs specific configuration key-value pair to notification payload.
 
 ```php
-public addApns(string $key, mixed $value): self
+public function addApns(string $key, mixed $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **mixed** | The value to associate with the key. |
+| `$key` | `string` | The key to add. |
+| `$value` | `mixed` | The value to associate with the key. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -327,19 +278,19 @@ public addApns(string $key, mixed $value): self
 Add WebPush specific configuration key-value pair to the notification payload.
 
 ```php
-public addWebpush(string $key, mixed $value): self
+public function addWebpush(string $key, mixed $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **mixed** | The value to associate with the key. |
+| `$key` | `string` | The key to add. |
+| `$value` | `mixed` | The value to associate with the key. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -348,19 +299,19 @@ public addWebpush(string $key, mixed $value): self
 Add Android specific configuration key-value pair to the notification payload.
 
 ```php
-public addAndroid(string $key, mixed $value): self
+public function addAndroid(string $key, mixed $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **mixed** | The value to associate with the key. |
+| `$key` | `string` | The key to add. |
+| `$value` | `mixed` | The value to associate with the key. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -369,80 +320,100 @@ public addAndroid(string $key, mixed $value): self
 Add a custom key-value pair to notification data object.
 
 ```php
-public addData(string $key, string $value): self
+public function addData(string $key, string $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **string** | The value to associate with the key. |
+| `$key` | `string` | The key to add. |
+| `$value` | `string` | The value to associate with the key. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
 ### addNotification
 
-Add a key-value pair to the notification object.
+Set a field in the notification section. An empty string leaves the existing value in place.
 
 ```php
-public addNotification(string $key, string $value): self
+public function addNotification(string $key, mixed $value): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **string** | The key to add. |
-| `$value` | **string** | The value to associate with the key. |
+| `$key` | `string` | The key to add. |
+| `$value` | `mixed` | The value to associate with the key. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
 ### setNotification
 
-Set array of key-value pair to the notification object.
+Merge fields into the notification section. Incoming values replace existing values for the same keys.
 
 ```php
-public setNotification(array&lt;string,mixed&gt; $notification): self
+public function setNotification(array $notification): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$notification` | **array<string,mixed>** | The notification payload object. |
+| `$notification` | `array<string, mixed>` | The notification payload object. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
 ### setFcmOptions
 
-Set FCM options. array of key-value pair to the `fcm_options` object.
+Merge values into the payload’s `fcm_options` section.
 
 ```php
-public setFcmOptions(array&lt;string,mixed&gt; $options): self
+public function setFcmOptions(array $options): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$options` | **array<string,mixed>** | The FCM options. |
+| `$options` | `array<string, mixed>` | The FCM options. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
+
+***
+
+### setHeaders
+
+Merge headers used by the message’s APNs and Web Push configurations.
+
+```php
+public function setHeaders(array $headers): self
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `$headers` | `array<string,mixed>` | Header names and values. |
+
+**Return:**
+
+`self` - The current message.
 
 ***
 
@@ -451,18 +422,18 @@ public setFcmOptions(array&lt;string,mixed&gt; $options): self
 Set the display title for notification.
 
 ```php
-public setTitle(string $title): self
+public function setTitle(string $title): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$title` | **string** | The notification title. |
+| `$title` | `string` | The notification title. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -471,18 +442,18 @@ public setTitle(string $title): self
 Set the display body for notification.
 
 ```php
-public setBody(string $body): self
+public function setBody(string $body): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$body` | **string** | Notification message body. |
+| `$body` | `string` | Notification message body. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -491,18 +462,18 @@ public setBody(string $body): self
 Set the image URL for notification.
 
 ```php
-public setImageUrl(string $url): self
+public function setImageUrl(string $url): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$url` | **string** | The image url to set. |
+| `$url` | `string` | The image url to set. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -511,18 +482,18 @@ public setImageUrl(string $url): self
 Set the icon for the notification.
 
 ```php
-public setIcon(string $icon): self
+public function setIcon(string $icon): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$icon` | **string** | The notification icon. |
+| `$icon` | `string` | The notification icon. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -531,18 +502,18 @@ public setIcon(string $icon): self
 Set the sound for the notification.
 
 ```php
-public setSound(string $sound): self
+public function setSound(string $sound): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$sound` | **string** | Notification sound. |
+| `$sound` | `string` | Notification sound. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -551,18 +522,18 @@ public setSound(string $sound): self
 Set the vibration pattern for the notification.
 
 ```php
-public setVibration(array $vibrate): self
+public function setVibration(array $vibrate): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$vibrate` | **array** | The vibrate pattern e.g. [200, 100, 200]. |
+| `$vibrate` | `array<array-key, mixed>` | The vibrate pattern e.g. [200, 100, 200]. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -571,18 +542,18 @@ public setVibration(array $vibrate): self
 Set a tag for the notification.
 
 ```php
-public setTag(string $tag): self
+public function setTag(string $tag): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$tag` | **string** | The notification tag. |
+| `$tag` | `string` | The notification tag. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -591,18 +562,18 @@ public setTag(string $tag): self
 Set a color for the notification.
 
 ```php
-public setColor(string $color): self
+public function setColor(string $color): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$color` | **string** | The notification color. |
+| `$color` | `string` | The notification color. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -611,18 +582,18 @@ public setColor(string $color): self
 Set the analytic label for the notification.
 
 ```php
-public setAnalytic(string $analytic): self
+public function setAnalytic(string $analytic): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$analytic` | **string** | Set analytic label. |
+| `$analytic` | `string` | Set analytic label. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -631,18 +602,18 @@ public setAnalytic(string $analytic): self
 Set the notification priority.
 
 ```php
-public setPriority(string $priority): self
+public function setPriority(string $priority): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$priority` | **string** | The notification priority (e.g normal). |
+| `$priority` | `string` | The notification priority (e.g normal). |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -651,18 +622,18 @@ public setPriority(string $priority): self
 Set TTL for the notification.
 
 ```php
-public setTtl(string $ttl): self
+public function setTtl(string $ttl): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$ttl` | **string** | The ttl (e.g. 3600s). |
+| `$ttl` | `string` | The ttl (e.g. 3600s). |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -671,18 +642,18 @@ public setTtl(string $ttl): self
 Set a link to open when notification is clicked.
 
 ```php
-public setLink(string $url): self
+public function setLink(string $url): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$url` | **string** | The notification action url. |
+| `$url` | `string` | The notification action url. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -691,18 +662,18 @@ public setLink(string $url): self
 Set click action, an activity with a matching intent filter is launched when a user clicks on the notification.
 
 ```php
-public setClickAction(string $action): self
+public function setClickAction(string $action): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$action` | **string** | The notification intent action. |
+| `$action` | `string` | The notification intent action. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -711,7 +682,7 @@ public setClickAction(string $action): self
 Sets the number of badge count this notification will add.
 
 ```php
-public setBadgeCount(int $count): self
+public function setBadgeCount(int $count): self
 ```
 
 This may be displayed as a badge count for launchers that support badging.
@@ -720,11 +691,11 @@ This may be displayed as a badge count for launchers that support badging.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$count` | **int** | The number of badge to add for this notification. |
+| `$count` | `int` | The number of badge to add for this notification. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -733,18 +704,18 @@ This may be displayed as a badge count for launchers that support badging.
 Sets package restriction, the package name of your application where the registration token must match in order to receive the message.
 
 ```php
-public setPackage(string $package): self
+public function setPackage(string $package): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$package` | **string** | The notification package restriction (e.g: com.app.name.foo). |
+| `$package` | `string` | The notification package restriction (e.g: com.app.name.foo). |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -753,10 +724,10 @@ public setPackage(string $package): self
 Determine if notification should be sent raw from payload array.
 
 ```php
-public isRaw(): bool
+public function isRaw(): bool
 ```
 
-**Return Value:**
+**Return:**
 
 `bool` - Return true if should send notification as raw, otherwise false.
 
@@ -767,18 +738,18 @@ public isRaw(): bool
 Set raw flag, to send notification raw from payload array, instead of building notification.
 
 ```php
-public setRaw(bool $raw): self
+public function setRaw(bool $raw = true): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$raw` | **bool** | Should send notification as raw, otherwise false. |
+| `$raw` | `bool` | Should send notification as raw, otherwise false. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -787,18 +758,18 @@ public setRaw(bool $raw): self
 Set the notification topic to use when called `channel` method.
 
 ```php
-public setTopic(string $topic): self
+public function setTopic(string $topic): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$topic` | **string** | The notification topic name. |
+| `$topic` | `string` | The notification topic name. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -807,18 +778,18 @@ public setTopic(string $topic): self
 Set the notification topic conditional expression to use when called `condition` method.
 
 ```php
-public setConditions(string $conditions): self
+public function setConditions(string $conditions): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$conditions` | **string** | The conditional expression. |
+| `$conditions` | `string` | The conditional expression. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -827,18 +798,18 @@ public setConditions(string $conditions): self
 Set the notification device tokens to use when called `broadcast` method.
 
 ```php
-public setTokens(array&lt;int,string&gt; $tokens): self
+public function setTokens(array $tokens): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$tokens` | **array<int,string>** | The device notification tokens. |
+| `$tokens` | `array<int, string>` | The device notification tokens. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -847,45 +818,38 @@ public setTokens(array&lt;int,string&gt; $tokens): self
 Set the notification device token to use when called `send` method.
 
 ```php
-public setToken(string $token): self
+public function setToken(string $token): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$token` | **string** | The notification device token. |
+| `$token` | `string` | The notification device token. |
 
-**Return Value:**
+**Return:**
 
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
 ### setPlatform
 
-Set the notification platform type.
+Set a platform by adding its identifier to the selected platforms. To start with only one platform, use the `platform` constructor option.
 
 ```php
-public setPlatform(int $platform): self
+public function setPlatform(string $platform): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
-|-----------|------|-------------|
-| `$platform` | **int** | The notification platform. |
+| --- | --- | --- |
+| `$platform` | `string` | A platform constant, such as `Message::APN`. |
 
-**Expected Platforms**
+**Return:**
 
-- Message::DEFAULT `1` - Default notification without platform specific.
-- Message::ANDROID `2` - Android platform.
-- Message::APN `3` - APNs platform.
-- Message::WEBPUSH `4` - WebPush platform.
-
-**Return Value:**
-
-`self` - Return notification message model instance for method chaining.
+`self` - The current message.
 
 ***
 
@@ -894,12 +858,12 @@ public setPlatform(int $platform): self
 Get the array of notification device tokens.
 
 ```php
-public getTokens(): array
+public function getTokens(): array
 ```
 
-**Return Value:**
+**Return:**
 
-`array` - Return the array of notification device tokens.
+`array<array-key, mixed>` - Return the array of notification device tokens.
 
 ***
 
@@ -908,10 +872,10 @@ public getTokens(): array
 Get notification topic conditional expression.
 
 ```php
-public getConditions(): string
+public function getConditions(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification topic expression.
 
@@ -922,26 +886,26 @@ public getConditions(): string
 Get notification token.
 
 ```php
-public getToken(): string
+public function getToken(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification token.
 
 ***
 
-### getPlatform
+### getPlatforms
 
-Get notification platform id.
+Read the platform identifiers selected for the message.
 
 ```php
-public getPlatform(): int
+public function getPlatforms(): array
 ```
 
-**Return Value:**
+**Return:**
 
-`int` - Returns the notification platform id.
+`array<int,string>` - The selected platform identifiers.
 
 ***
 
@@ -950,10 +914,10 @@ public getPlatform(): int
 Get notification priority.
 
 ```php
-public getPriority(): string
+public function getPriority(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification priority.
 
@@ -964,10 +928,10 @@ public getPriority(): string
 Get notification title.
 
 ```php
-public getTitle(): string
+public function getTitle(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification title.
 
@@ -978,10 +942,10 @@ public getTitle(): string
 Get notification body.
 
 ```php
-public getBody(): string
+public function getBody(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification body.
 
@@ -992,12 +956,12 @@ public getBody(): string
 Get notification custom data.
 
 ```php
-public getData(): array&lt;string,mixed&gt;
+public function getData(): array
 ```
 
-**Return Value:**
+**Return:**
 
-`array&lt;string,mixed&gt;` - Returns the notification data.
+`array<string, mixed>` - Returns the notification data.
 
 ***
 
@@ -1006,10 +970,10 @@ public getData(): array&lt;string,mixed&gt;
 Get notification image url.
 
 ```php
-public getImageUrl(): string
+public function getImageUrl(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification image url.
 
@@ -1020,10 +984,10 @@ public getImageUrl(): string
 Get notification channel topic.
 
 ```php
-public getTopic(): string
+public function getTopic(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Returns notification channel topic.
 
@@ -1034,10 +998,10 @@ public getTopic(): string
 Get notification analytic label.
 
 ```php
-public getAnalytic(): string
+public function getAnalytic(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return notification analytics label.
 
@@ -1045,53 +1009,33 @@ public getAnalytic(): string
 
 ### get
 
-Get key from notification object.
+Read a field from the `notification` section.
 
 ```php
-public get( $key,  $default = null): mixed
+public function get(string $key, mixed $default = null): mixed
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$key` | **** | Key to retrieve. |
-| `$default` | **** | Default value. |
+| `$key` | `string` | Notification field to read. |
+| `$default` | `mixed` | Fallback value. Defaults to `null`. |
 
-**Return Value:**
+**Return:**
 
-`mixed` - Return notification key value.
-
-***
-
-### getPayload
-
-Get notification payload or a specific key from payload.
-
-```php
-public getPayload(string $key = null): mixed
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `$key` | **string** | Optional key to retrieve from payload. |
-
-**Return Value:**
-
-`mixed` - Return array of notification payload or value from passed key.
+`mixed` - The field value or the fallback if the field is absent or null.
 
 ***
 
-### fromArray
+### toArray
 
-Process notification payload and return an array representing full notification configurations.
+Export the message payload to an array. The standard payload export describes the message content and platform configurations.
 
 ```php
-public fromArray(): array&lt;string,mixed&gt;
+public function toArray(): array
 ```
 
-**Return Value:**
+**Return:**
 
-`array&lt;string,mixed&gt;` - Return notification payload.
+`array<string,mixed>` - The generated payload.

@@ -1,29 +1,24 @@
-# CLI Commands Routing Implementation Examples
+# Route CLI Commands to Luminova Controllers
 
 ***
 
 ## Overview
 
-Learn how to define and handle CLI command routes in Luminova. See examples of command registration, argument handling, and controller execution for terminal-based applications.
+Register command groups and handlers, capture arguments, and apply CLI middleware.
 
 ***
 
 ## Introduction
 
-This page shows **different examples of using Luminova CLI command routing with a Command Controller**.
-For deeper understanding, see these references first:
+A routable CLI command starts with a group name followed by the command name and any arguments. Run the examples from your project root with `php public/index.php`. Choose attribute routing or method-based routing for the examples you follow. See the [CLI Command Routing](/routing/cli-commands-routing.md).
 
-* [Base Command Controller](/controllers/cli-command-controller.md)
-* [Routing System Overview](/routing/system.md)
-* [CLI Controller Routing](/routing/cli.md)
-* [Attribute Routing](/attributes.md)
-* [Dynamic Placeholders](/routing/dynamic-uri-placeholder.md)
-
----
+***
 
 ## Examples
 
 ### Method-Based Routes
+
+> **Current source limitation:** Grouped CLI dispatch can fail in the router before the command handler runs. The examples below show how to register the routes.
 
 When you are **not using attribute routing**, you define your CLI prefixes in `/public/index.php`.
 
@@ -37,43 +32,39 @@ The following setup maps any request CLI prefix for all command:
 use Luminova\Boot;
 use Luminova\Routing\Prefix;
 
-Boot::http()->router->context(
-    new Prefix(Prefix::CLI),
+Boot::http()->router->context([
+    new Prefix(Prefix::CLI, isCommand: true),
     // Other routes
-)->run();
+])->run();
 ```
 
 > **Note:**
 > Do not remove your website prefixes, just add cli prefix if not already added.
 
----
+***
 
 #### Route context file
 
 For example, the `cli` prefix above corresponds to `/routes/cli.php`.
-Inside this file, you define all routes under `/cli.php` using the global `$router` instance.
+Inside this file, you define all routes for the CLI context using the static methods on `Router`.
 
 ```php
 // /routes/cli.php
 
-/**
- * Available in file scope
- * 
- * @var Luminova\Routing\Router $router
- */
+use Luminova\Routing\Router;
 
-$router->group('demo', static function(Router $router){
-   $router->command('hello', 'Command::hello');
+Router::group('demo', static function(){
+   Router::command('hello', 'Command::hello');
 });
 ```
 
 **Execute:**
 
 ```bash
-php index.php demo hello
+php public/index.php demo hello
 ```
 
----
+***
 
 ### Attribute-Based Routes
 
@@ -89,17 +80,22 @@ The following controller automatically handles all command related to group (exc
 
 namespace App\Controllers\Cli;
 
-use Luminova\Base\Command as BaseCommand;
 use Luminova\Attributes\Group;
+use Luminova\Base\Cli\AbstractController;
 
 #[Group(name: 'demo')]
-class Command extends BaseCommand
+class Command extends AbstractController
 {
+    public function help(array $helps): int
+    {
+        return STATUS_ERROR;
+    }
+
     // Define controller methods here
 }
 ```
 
----
+***
 
 Same as HTTP routing, with attribute routing, your `index.php` setup stays clean because the router automatically reads prefixes from attributes:
 
@@ -115,7 +111,7 @@ Boot::http()->router->context()->run();
 
 ## Middlewares
 
-Middleware lets you intercept incoming commands **before they reach your controllers**.
+Middleware allows you to intercept incoming commands **before they reach your controllers**.
 This is useful for tasks like authentication, access control, or pre-processing.
 
 If middleware fails (returns an error), **the controller will never be called** — instead, the defined error handler will run.
@@ -125,7 +121,7 @@ Middleware should return:
 * `STATUS_SUCCESS` (allow request to proceed)
 * `STATUS_ERROR` (block request and trigger error)
 
----
+***
 
 ### Using middleware with a route attribute
 
@@ -135,9 +131,9 @@ We assume that the session object is available as `$this->app->session` inside y
 ```php
 // /app/Controllers/Cli/Controller.php
 
-use Luminova\Attributes\Route;
+use Luminova\Attributes\Command;
 
-#[Route('demo', group: 'demo', middleware: Route::)]
+#[Command(group: 'demo', middleware: Command::GROUP_MIDDLEWARE)]
 public function middleware(): int
 {
     if ($this->app->session->isOnline()) {
@@ -148,7 +144,7 @@ public function middleware(): int
 }
 ```
 
----
+***
 
 ### Using middleware with method-based routing
 
@@ -159,10 +155,12 @@ In CLI, middlewares are define using `guard`:
 ```php
 // /routes/cli.php
 
-$router->group('demo', function(Router $router, Application $app){
-    $router->guard('demo', 'Command::middleware');
-    $router->command('list', 'Command::list');
-    $router->command('list/limit/(:int)', 'Command::list');
+use Luminova\Routing\Router;
+
+Router::group('demo', function(Application $app){
+    Router::guard('demo', 'Command::middleware');
+    Router::command('list', 'Command::list');
+    Router::command('list/limit/(:int)', 'Command::list');
 });
 ```
 
@@ -171,8 +169,8 @@ $router->group('demo', function(Router $router, Application $app){
 Running below command will trigger middleware authentication first before command is executed.
 
 ```bash
-php index.php demo list
-php index.php demo list limit=10
+php public/index.php demo list
+php public/index.php demo list limit=10
 ```
 
 ***
@@ -184,7 +182,7 @@ Once initialized you call the methods (e.g, `Terminal::write()`) to handle comma
 
 Here’s how to set up a simple command route.
 
----
+***
 
 ### Handling commands with an attribute
 
@@ -193,12 +191,12 @@ Define a controller method with a `#[Route]` attribute:
 ```php
 // /app/Controllers/Http/Controller.php
 
-use Luminova\Attributes\Route;
+use Luminova\Attributes\Command;
 
-#[Route('message', group: 'demo')]
+#[Command('message', group: 'demo')]
 public function message(): int
 {
-    $message = $this->getAnyOption('message', 'm');
+    $message = $this->option('message', 'm');
 
     $this->write($message);
     return STATUS_SUCCESS;
@@ -208,10 +206,10 @@ public function message(): int
 **Execute:**
 
 ```bash
-php index.php demo message="Hello world!"
+php public/index.php demo message="Hello world!"
 ```
 
----
+***
 
 ### Handling commands with method
 
@@ -222,15 +220,17 @@ You can also handle commands inside a route context file such as `/routes/cli.ph
 ```php
 // /routes/cli.php
 
-$router->group('demo', function(Router $router){
-    $router->command('message', 'Command::message');
+use Luminova\Routing\Router;
+
+Router::group('demo', function(){
+    Router::command('message', 'Command::message');
 });
 ```
 
 **Execute:**
 
 ```bash
-php index.php demo message="Hello world!"
+php public/index.php demo message="Hello world!"
 ```
 
 ***
@@ -239,7 +239,7 @@ php index.php demo message="Hello world!"
 
 You can capture parts of the command if you choose not to use arguments, the capture is similar to URL using **patterns**, **named placeholders**, or **predefined placeholder patterns**.
 
-This allows your routes to handle Commands like `php index.php demo user=peter1` dynamically without using arguments (e.g, `php index.php demo --user=peter1`).
+This allows your routes to handle Commands like `php public/index.php demo user=peter1` dynamically without using arguments (e.g, `php public/index.php demo --user=peter1`).
 
 Arguments may be better choice as they are tied to controller `$options` property making it visible when help command is run and they also support alias (e.g `--foo, -f`).
 
@@ -248,9 +248,9 @@ Arguments may be better choice as they are tied to controller `$options` propert
 ```php
 // /app/Controllers/Cli/Command.php
 
-use Luminova\Attributes\Route;
+use Luminova\Attributes\Command;
 
-#[Route('/user/(:username)', group: 'demo')]
+#[Command('/user/(:username)', group: 'demo')]
 public function profile(string $username): int
 {
     $this->write($username);
@@ -261,24 +261,26 @@ public function profile(string $username): int
 **Execute:**
 
 ```bash
-php index.php demo user username="peter"
+php public/index.php demo user username="peter"
 ```
 
----
+***
 
 ### Capturing segments with method-based routing
 
 ```php
 // /routes/cli.php
 
-$router->group('demo', function(Router $router){
-    $router->command('/user/(:username)', 'Command::profile');
+use Luminova\Routing\Router;
+
+Router::group('demo', function(){
+    Router::command('/user/(:username)', 'Command::profile');
 });
 ```
 
 > These examples capture a dynamic username from the Command and pass it to the controller method to process the user profile.
 
----
+***
 
 ### Uploading Files
 
@@ -287,15 +289,15 @@ When processing form submissions or API calls (e.g., updating a user profile via
 ```php
 // /app/Controllers/Cli/Command.php
 
-use Luminova\Attributes\Route;
 use App\Models\User;
+use Luminova\Attributes\Command;
 
-#[Route('/upload', group: 'demo')]
+#[Command('/upload', group: 'demo')]
 public function upload(): int
 {
-    $file = $this->getAnyOption('file', 'f');
-    $destination = $this->getAnyOption('destination', 'd');
-    $name = $this->getAnyOption('name', 'n', null);
+    $file = $this->option('file', 'f');
+    $destination = $this->option('destination', 'd');
+    $name = $this->option('name', 'n', null);
 
     $message = 'Failed to upload file';
     if($this->upload($file, $destination, $name)){
@@ -311,7 +313,7 @@ public function upload(): int
 **Execute:**
 
 ```bash
-php index.php demo upload --file="path/to/image.png" --destination="path/to/assets/images/"
+php public/index.php demo upload --file="path/to/image.png" --destination="path/to/assets/images/"
 ```
 
 ***
@@ -326,8 +328,8 @@ For example, if you want to handle `/about` and want an aliases `/info`, you can
 Show how to point multiple commands to the same controller method — useful for legacy routes or SEO.
 
 ```php
-#[Route('about', group: 'demo', aliases: ['info'])]
-public function about(): int 
+#[Command('about', group: 'demo', aliases: ['info'])]
+public function about(): int
 {
     $about = $this->systemInfo();
 
@@ -339,11 +341,11 @@ public function about(): int
 **Execute:**
 
 ```bash
-php index.php demo about
-php index.php demo info
+php public/index.php demo about
+php public/index.php demo info
 ```
 
----
+***
 
 ### Stack multiple route attributes
 
@@ -353,10 +355,10 @@ Define more than one `#[Route]` attribute on the same method:
 // /app/Controllers/Cli/Command.php
 
 use App\Models\User;
-use Luminova\Attributes\Route;
+use Luminova\Attributes\Command;
 
-#[Route('about', group: 'demo')]
-#[Route('info', group: 'demo')]
+#[Command('about', group: 'demo')]
+#[Command('info', group: 'demo')]
 public function about(): int
 {
     $about = $this->systemInfo();
@@ -366,7 +368,7 @@ public function about(): int
 }
 ```
 
----
+***
 
 ### Using method-based routing with bind
 
@@ -375,20 +377,20 @@ You can bind all `about` related commands to a single block in your route file:
 ```php
 // /routes/web.php
 
-use Luminova\Routing\Router;
 use App\Application;
+use Luminova\Routing\Router;
 
-$router->group('demo', function(Router $router){
-    $router->command('/about', 'Command::about');
-    $router->command('/info', 'Command::about');
+Router::group('demo', function(){
+    Router::command('/about', 'Command::about');
+    Router::command('/info', 'Command::about');
 });
 ```
 
----
+***
 
 ### CLI Session
 
-This example demonstrates how to maintain a **persistent login session** in CLI applications using the Luminova [Session Class](/sessions/session.md).
+This example demonstrates how to maintain a **persistent login session** in CLI applications using the Luminova [Session Class](/sessions/session-handling.md).
 It allows commands to store and retrieve user state (like login information) between executions.
 
 ```php
@@ -396,11 +398,11 @@ It allows commands to store and retrieve user state (like login information) bet
 
 namespace App\Controllers\Cli;
 
-use Luminova\Base\Command as BaseCommand;
 use Luminova\Sessions\Session;
 use Luminova\Command\Utils\Color;
+use Luminova\Base\Cli\AbstractController;
 
-class CommandController extends BaseCommand
+class CommandController extends AbstractController
 {
     private ?string $sid = null;
     private ?Session $session = null;
@@ -408,7 +410,7 @@ class CommandController extends BaseCommand
     /**
      * Called when the command is initialized.
      */
-    protected function onCreate(): void 
+    protected function onCreate(): void
     {
         $this->sid = Session::toSessionId($this->getSystemId());
         $this->session = new Session();
@@ -454,7 +456,7 @@ class CommandController extends BaseCommand
         $date = date('d-m-Y H:i:s A');
         $this->session->put('username', $username);
         $this->session->put('date', $date);
-        
+
         if (!$this->session->login()) {
             $this->error('User login failed', 'red');
             return STATUS_SUCCESS;
@@ -495,7 +497,7 @@ class CommandController extends BaseCommand
 }
 ```
 
----
+***
 
 #### Register Session Handlers
 
@@ -506,15 +508,15 @@ To register the above commands in your CLI routes:
 
 use Luminova\Routing\Router;
 
-$router->group('demo', static function (Router $router): void {
-    $router->command('login', 'CommandController::login');
-    $router->command('logout', 'CommandController::logout');
+Router::group('demo', static function (): void {
+    Router::command('login', 'CommandController::login');
+    Router::command('logout', 'CommandController::logout');
 });
 ```
 
 **Execute:**
 
 ```bash
-php index.php demo login
-php index.php demo logout
+php public/index.php demo login
+php public/index.php demo logout
 ```

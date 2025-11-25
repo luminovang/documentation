@@ -1,16 +1,16 @@
-# Input Form Builder Examples
+# Build HTML Form Inputs
 
 ***
 
 ## Overview
 
-Base command, Luminova's Framework for command-line operations - controller base class for NovaKit CLI Tool.
+Generate text fields, checkboxes, file inputs, selects, option groups, and datalists with the form input builder.
 
 ***
 
 ## Introduction
 
-These examples demonstrate various ways to generate form input fields using the [Form Inputs Element Builder Class](/documents/form-inputs.md), offering flexibility and efficiency for diverse use cases in form creation.
+The `Inputs` class returns the markup for one form control at a time. Place the generated markup inside a form in your view. The name identifies the value sent to the server. Validate submitted values in the form handler. See the [Input Form Builder](/html-documents/form-builder.md).
 
 ***
 
@@ -19,10 +19,9 @@ These examples demonstrate various ways to generate form input fields using the 
 This example demonstrates a simple text input field with a placeholder.
 
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
-echo Inputs::text('username', null, false, ['placeholder' => 'Enter your username']);
+echo Inputs::input('text', 'username', '', ['id' => 'username', 'placeholder' => 'Enter your username']);
 ```
 **Output:**
 ```html
@@ -34,10 +33,9 @@ echo Inputs::text('username', null, false, ['placeholder' => 'Enter your usernam
 ### Password Input
 This example showcases a password input field with a custom class for styling.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
-echo Inputs::password('user-password', null, false, ['class' => 'password-field']);
+echo Inputs::input('password', 'user-password', '', ['id' => 'user-password', 'class' => 'password-field']);
 ```
 **Output:**
 ```html
@@ -49,9 +47,9 @@ echo Inputs::password('user-password', null, false, ['class' => 'password-field'
 ### Checkbox Input
 
 This example demonstrates how to create a checkbox input with a label.
+
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::checkbox('accept_terms', 1, false, ['id' => 'terms-checkbox']);
 echo Inputs::label('terms-checkbox', 'I accept the terms and conditions');
@@ -65,10 +63,11 @@ echo Inputs::label('terms-checkbox', 'I accept the terms and conditions');
 ***
 
 ### Radio Button Input
+
 This example shows how to create a group of radio buttons.
+
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 $options = [
     'male' => 'Male',
@@ -96,14 +95,16 @@ echo Inputs::form($inputs, '/api/user', 'POST');
 ***
 
 ### Textarea Input
+
 This example demonstrates a textarea for longer text input.
+
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::textarea('message', 'Type your message here...', ['rows' => 4, 'cols' => 50]);
 ```
 **Output:**
+
 ```html
 <textarea name="message" id="message" rows="4" cols="50">Type your message here...</textarea>
 ```
@@ -114,8 +115,7 @@ echo Inputs::textarea('message', 'Type your message here...', ['rows' => 4, 'col
 
 This example shows how to create a file upload input.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::file('upload-file', 'front');
 ```
@@ -129,8 +129,7 @@ echo Inputs::file('upload-file', 'front');
 ### Button Input
 This example demonstrates creating a submit button.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::button('submit', 'submit', 'Confirm', ['class' => 'submit-button']);
 ```
@@ -144,8 +143,7 @@ echo Inputs::button('submit', 'submit', 'Confirm', ['class' => 'submit-button'])
 ### Hidden Input
 This example shows how to create a hidden input field.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::hidden('user_id', 123);
 ```
@@ -159,8 +157,7 @@ echo Inputs::hidden('user_id', 123);
 ### Color Picker Input
 This example demonstrates a color input field.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
 echo Inputs::color('favorite_color', '#ff0000');
 ```
@@ -174,10 +171,14 @@ echo Inputs::color('favorite_color', '#ff0000');
 ### Range Slider Input
 This example shows how to create a range input slider.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 
-echo Inputs::range('volume', 50, false, ['min' => 0, 'max' => 100]);
+echo Inputs::range(
+    'volume',
+    50,
+    false,
+    ['min' => 0, 'max' => 100]
+);
 ```
 **Output:**
 ```html
@@ -191,8 +192,7 @@ echo Inputs::range('volume', 50, false, ['min' => 0, 'max' => 100]);
 This example demonstrates a basic dropdown with predefined options and a selected value.
 
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     1 => 'Option 1',
     2 => 'Option 2',
@@ -219,9 +219,8 @@ echo Inputs::select('example-select', $options, $selectedValue);
 This example demonstrates using optgroups to categorize options.
 
 ```php
-<?php 
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
+
 $options = [
     'Select an Option',
     'Fruits' => [
@@ -234,7 +233,7 @@ $options = [
     ]
 ];
 
-$selectedValue = 3; // Pre-select 'Carrot'
+$selectedValue = '3'; // Pre-select 'Carrot'
 
 echo Inputs::select('food-select', $options, $selectedValue, '', [
     'class' => 'food-dropdown'
@@ -261,8 +260,7 @@ echo Inputs::select('food-select', $options, $selectedValue, '', [
 
 In this example, multiple values are selected by default.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     1 => 'Option 1',
     2 => 'Option 2',
@@ -290,8 +288,7 @@ echo Inputs::select('multi-select', $options, $selectedValues, '', [
 
 This example shows how to pass additional attributes, such as CSS classes and data attributes.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     1 => 'Red',
     2 => 'Green',
@@ -323,8 +320,7 @@ These examples show various ways to use the `select` method, from simple dropdow
 
 This example demonstrates a dropdown with a custom placeholder that acts as a prompt.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     '' => 'Select a fruit',
     1 => 'Apple',
@@ -357,8 +353,7 @@ echo Inputs::select('fruit-select', $options, $selectedValue, $disabledValue, $a
 ### Select with Disabled Options
 This example shows how to disable specific options within the select dropdown.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     1 => 'Option 1',
     2 => 'Option 2 (disabled)',
@@ -385,8 +380,7 @@ echo Inputs::select('disabled-option-select', $options, $selectedValue, $disable
 
 This example demonstrates attaching a JavaScript event listener to the select element.
 ```php
-<?php 
-use Luminova\Component\Widget\Inputs;
+use Luminova\Components\Widget\Inputs;
 $options = [
     1 => 'Morning',
     2 => 'Afternoon',

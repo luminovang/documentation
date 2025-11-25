@@ -1,23 +1,23 @@
-# Document Builder Examples
+# Build XHTML and HTML Elements
 
 ***
 
 ## Overview
 
-This documentation offers examples of how to use the Xhtml class to generate various HTML elements.
+Generate documents, links, lists, media, and tables with Luminova’s XHTML builder.
 
 ***
 
 ## Introduction
 
-These examples show the versatility of the [Xhtml Markup Builder Class](/documents/xhtml.md) in generating HTML elements dynamically within Luminova application. The class provides several utility methods to ease the process of creating HTML structures, allowing you to easily define elements like lists, images, links, videos, and even entire HTML documents.
+Start by building a small document. The individual element examples can then be placed in the document or used in a view. Render the generated markup where you want it to appear. See the [XHTML Document Builder](/html-documents/xhtml-builder.md).
 
 ***
 
 ### Basic Document
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $htmlContent = Xhtml::document(
     '<h1>Welcome to Luminova</h1><p>This is a basic HTML document example.</p>',
@@ -47,7 +47,7 @@ echo $htmlContent;
 ### Advance Document
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $headers = [
     [
@@ -69,10 +69,10 @@ $attributes = [
 ];
 
 echo Xhtml::document(
-    '<h1>Welcome to Luminova</h1>', 
-    'Home', 
-    'html5'
-    $headers, 
+    '<h1>Welcome to Luminova</h1>',
+    'Home',
+    'html5',
+    $headers,
     $attributes
 );
 ```
@@ -118,7 +118,7 @@ You can generate any HTML element using the `__callStatic` method (e.g, `Xhtml::
 The `div()` method generates a `<div>` element with optional content, attributes, and the option to include a closing tag.
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $divAttributes = ['class' => 'container', 'id' => 'main-container'];
 $divContent = 'This is a container div.';
@@ -211,7 +211,7 @@ $content = <<<JS
 function showMsg() {
   alert("Hello World!")
 }
-JS>>>
+JS;
 
 $comment = Xhtml::comment($content, true);
 echo Xhtml::script($comment, true, [
@@ -232,7 +232,7 @@ function showMsg() {
 ```
 ***
 
-### Conditional Comment 
+### Conditional Comment
 
 This script generates conditional comments specifically for Internet Explorer versions 8 and below.
 
@@ -341,14 +341,14 @@ echo Xhtml::invisible('This content is focusable and invisible', true);
 
 **Output:**
 ```html
-<div style="position: absolute; 
-    width: 1px; 
-    height: 1px; 
-    padding: 0; 
-    margin: -1px; 
-    overflow: hidden; 
-    clip: rect(0,0,0,0); 
-    white-space: nowrap; 
+<div style="position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
     border: 0;">
     This content is focusable and invisible
 </div>
@@ -552,7 +552,7 @@ The `video()` method allows you to generate a `<video>` element with one or more
 **Example with Multiple Video Sources and Tracks:**
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $videoSources = [
     ['src' => 'video.mp4', 'type' => 'video/mp4'],
@@ -608,7 +608,7 @@ The `audio()` method allows you to generate an `<audio>` element with one or mor
 **Example with Multiple Audio Sources and Tracks:**
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $audioSources = [
     ['src' => 'audio.mp3', 'type' => 'audio/mpeg'],
@@ -666,7 +666,7 @@ To generate a table with rows and cells, you would use a custom loop to build th
 **Simple Way of Generating a Table**
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $tableAttributes = ['border' => 1, 'class' => 'data-table'];
 $thead = [
@@ -677,8 +677,8 @@ $thead = [
 
 $tbody = [
     [
-        'Peter', 
-        33, 
+        'Peter',
+        33,
         [
             'content' => 'Programmer',
             'attributes' => [
@@ -754,12 +754,12 @@ echo Xhtml::table($tbody, $thead, $tfoot, $colgroup, $tableAttributes);
 **Generating a table using custom implementation:**
 
 ```php
-use Luminova\Component\Widget\Xhtml;
+use Luminova\Components\Widget\Xhtml;
 
 $tableAttributes = ['border' => 1, 'class' => 'data-table'];
-$headerRow = Xhtml::element('tr', 
-    Xhtml::element('th', 'Name') . 
-    Xhtml::element('th', 'Age') . 
+$headerRow = Xhtml::element('tr',
+    Xhtml::element('th', 'Name') .
+    Xhtml::element('th', 'Age') .
     Xhtml::element('th', 'Occupation')
 );
 
@@ -772,8 +772,8 @@ $dataRows = [
 
 $rows = '';
 foreach ($dataRows as $data) {
-    $rowContent = Xhtml::element('td', $data[0]) . 
-        Xhtml::element('td', $data[1]) . 
+    $rowContent = Xhtml::element('td', $data[0]) .
+        Xhtml::element('td', $data[1]) .
         Xhtml::element('td', $data[2]);
     $rows .= Xhtml::element('tr', $rowContent);
 }

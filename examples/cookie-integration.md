@@ -1,88 +1,77 @@
-#  Client-Side Cookie Management Examples
+# Write and Read Cookies
 
 ***
 
 ## Overview
 
-Usages example for Luminova's client-side cookies. 
+Store a browser preference, read a cookie on a later request, and parse a Set-Cookie value.
 
 ***
 
 ## Introduction
 
-Client-side cookie storage is a convenient way to store small pieces of data on the user's browser. This data persists even after the user closes the browser window, making it useful for various purposes such as session management, user preferences, and tracking. In this documentation we will show you examples on how you can use client-side cookie storage.
+The browser receives a cookie in the HTTP response and can send it back on a later request. Run the write example before sending response output, then reload the page to try the read example. See the [Reading and Setting HTTP Cookies](/cookies/cookie-handling.md).
 
 ***
-### Examples
+
+### Store a Theme Preference
+
+Use a cookie to remember a non-sensitive value such as a display theme. Setting a nonempty value in the constructor queues the cookie for the response.
 
 ```php
-<?php 
 use Luminova\Cookies\Cookie;
-$cookie = new Cookie('foo', 'bar');
-```
 
-Get protected properties of cookie object.
-
-```php
-<?php 
-echo $cookie->name;
-echo $cookie->value;
-echo $cookie->prefix;
-echo $cookie->expires;
-echo $cookie->path;
-echo $cookie->domain;
-echo $cookie->secure;
-echo $cookie->httpOnly;
-echo $cookie->sameSite;
-echo $cookie->raw;
-print_r($cookie->options);
-print_r($cookie->default);
-```
-
-Check if cookie exists.
-
-```php
-<?php
-$cookie->has('foo') // True
-$cookie->has('bar') // False
-```
-
-Check if cookie exists using the current object cookie name.
-```php
-<?php
-$cookie->has() // True
+new Cookie('theme', 'dark');
 ```
 
 ***
 
-Accessing array cookie value by key index.
+### Read the Preference on the Next Request
+
+Construct the cookie with its name only. Use `has()` to check whether the browser sent it and `get()` to read its value.
 
 ```php
-<?php 
 use Luminova\Cookies\Cookie;
 
-$cookie = new Cookie('bar', ['key1' => 'Hello World', 'key2' => 'Luminova']);
+$cookie = new Cookie('theme');
+$theme = $cookie->has() && $cookie->get() === 'dark' ? 'dark' : 'light';
+
+echo $theme;
 ```
 
-Get value by key name.
+Use `getName()`, `getPath()`, or `getOptions()` to inspect the cookie configuration.
+
+***
+
+### Store and Read Multiple Preferences
+
+Pass an array to store related preferences together.
 
 ```php
-<?php
-echo $cookie->get('key2'); // Luminova
+use Luminova\Cookies\Cookie;
+
+new Cookie('preferences', ['theme' => 'dark', 'density' => 'compact']);
 ```
 
-Get all the array values of the cookie.
+On the next request, pass a key to `get()` for a single preference or call it with no arguments for the full value.
 
 ```php
-<?php
-print_r($cookie->get());
-// Array ( [key1] => Hello World [key2] => Luminova )
+use Luminova\Cookies\Cookie;
+
+$cookie = new Cookie('preferences');
+
+$density = $cookie->get('density'); // compact
+$preferences = $cookie->get();     // ['theme' => 'dark', 'density' => 'compact']
 ```
 
-Set cookie from cookie string.
+***
 
-```php 
-<?php 
-$str = 'theme=dark; Expires=Thu, 18 Dec 2025 12:00:00 UTC; Path=/; Domain=.localhost; secure; httponly; samesite=Lax';
-$cookie = (new Cookie('bar'))->newFromString($str);
+### Create a Cookie from a Set-Cookie Value
+
+Pass the header value without the `Set-Cookie:` prefix. This creates a cookie and sets its value, so call it before writing output.
+
+```php
+use Luminova\Cookies\Cookie;
+
+$cookie = Cookie::newFromString('theme=dark; Path=/; HttpOnly; SameSite=Lax');
 ```

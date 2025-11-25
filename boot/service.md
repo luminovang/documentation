@@ -4,17 +4,17 @@
 
 ## Overview
 
-Services is a utility class that efficiently manages class initialization across the application's codebase. It provides shared and serializable class instances, with a centralized location for regist
+Resolve registered application services, reuse instances, and manage their cached copies.
 
 ***
 
 ## Introduction
 
-Services is a utility class designed to simplify the management of class instances across your application. Serving as a centralized hub, it allows developers to manage, cache, or return shared instances of a class throughout the codebase. With a centralized location for registering classes, Services optimizes application performance by loading and initializing classes only when called. See documentation on how you can register your [service bootstrap](/base/services.md).
+The `Service` class is a utility designed to simplify the management of class instances across your application. Serving as a centralized hub, it allows developers to manage, cache, or return shared instances of a class throughout the codebase. With a centralized location for registering classes, Services optimizes application performance by loading and initializing classes only when called. See [service registration](/foundation-classes/services.md) for an end-to-end example.
 
 #### Key Features
 
-1. **Class Registration and Access**: [Register classes in service](/configs/service.md) and access their instances anywhere in your codebase.
+1. **Class Registration and Access**: [Register classes in service](/application-configurations/service.md) and access their instances anywhere in your codebase.
 
 2. **Shared Instances**: Enables multiple parts of the application to access the same instance of a class.
 
@@ -31,7 +31,7 @@ Suppose you have a class named `YourClassName` that you want to discover using t
 
 namespace App\Utils;
 
-class YourClassName 
+class YourClassName
 {
     private string $name = '';
 
@@ -47,29 +47,33 @@ class YourClassName
 
 ***
 
-To dynamically create an instance of a service class, you can use the `Services::YourClassName()` method with the following parameters:
+After registering the class, you can use the `Service::YourClassName()` method with constructor arguments followed by the serialization and sharing flags:
 
 ```php
-use Luminova\Application\Services;
+use Luminova\Foundation\Module\Service;
 
-$instance = Services::YourClassName(...$arguments, true, true);
+$instance = Service::YourClassName('Peter', false, true);
 ```
 
 **Global Helper Function**
 
-Additionally, there is a global helper function `service()` available, which provides a convenient way to access service instances.
+Additionally, there is the `Luminova\Funcs\service()` helper available, which provides a convenient way to access service instances.
 
 ```php
-$instance = service('YourClassName', true, true, ...arguments);
+use function Luminova\Funcs\service;
+
+$instance = service('YourClassName', true, false, 'Peter');
 ```
 Using full qualified class name `FooClass::class`.
 
 ```php
-$instance = service(YourClassName::class, true, true, ...arguments);
+use App\Utils\YourClassName;
+
+$instance = service(YourClassName::class, true, false, 'Peter');
 ```
 
 > *Note:*
-> 
+>
 > You can only use class name `YourClassName::class` if you didn't register your service with a custom name alias.
 
 ***
@@ -90,7 +94,7 @@ $new->getName(); // Farhana
 To persist the initialization argument across the codebase.
 
 ```php
-$persist = service('YourClassName', 'Ujah', true, true);
+$persist = service('YourClassName', true, true, 'Ujah');
 $persist->getName(); // Ujah
 ```
 
@@ -103,14 +107,15 @@ $service = service();
 Clear all services.
 
 ```php
-$service = service()->clear();
+$cleared = service()->clear();
 ```
 
 ***
 
 ## Class Definition
 
-* Class namespace: `Luminova\Application\Services`
+* Full namespace: `Luminova\Foundation\Module\Service`
+* This class is final.
 
 ***
 
@@ -121,7 +126,7 @@ $service = service()->clear();
 Check if service class is available either in cache, shared or ready to initialized.
 
 ```php
-public static has(class-string|string $service): bool
+public static function has(string $service): bool
 ```
 
 **Parameters:**
@@ -130,7 +135,7 @@ public static has(class-string|string $service): bool
 |-----------|------|-------------|
 | `$service` | **class-string&#124;string** | The service class name or class name alias. |
 
-**Return Value:**
+**Return:**
 `bool` - Return true if service class exists, false otherwise.
 
 ***
@@ -140,7 +145,7 @@ public static has(class-string|string $service): bool
 To delete a service from shared instance and it cached instances.
 
 ```php
-public static delete(class-string|string $service): bool
+public static function delete(string $service): bool
 ```
 
 **Parameters:**
@@ -149,8 +154,8 @@ public static delete(class-string|string $service): bool
 |-----------|------|-------------|
 | `$service` | **class-string&#124;string** | The service class name or alias. |
 
-**Return Value:**
-`bool` - Return true if cached service was deleted, false otherwise.
+**Return:**
+`bool` - Return `true` if the serialized file was deleted. Clearing the in-memory instance or registration alone can still return `false`.
 
 > To fully delete a service, you will need to unregister it from the bootstrap file `/app/Config/Services.php`.
 
@@ -161,12 +166,12 @@ public static delete(class-string|string $service): bool
 To clear all instance of service and it corresponding cached instance.
 
 ```php
-public static clear(): bool
+public static function clear(): bool
 ```
 
-**Return Value:**
+**Return:**
 
-`bool` - Return true if cached services was cleared, false otherwise.
+`bool` - Returns whether the cache directory was deleted. In-memory registrations and instances are cleared even when the directory is absent.
 
 ***
 
@@ -175,26 +180,24 @@ public static clear(): bool
 To add a service class object or class name to services.
 
 ```php
-public static add(string|object $service, Luminova\Application\arguments $arguments): ?object
+public static function add(string|object $service, mixed ...$arguments): object
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$service` | **string&#124;object** |  |
-| `$arguments` | **Luminova\Application\arguments** | Arguments to initialize class with.<br />-   The last 2 argument should be boolean values to indicate whether to shared instance or cached. |
+| `$service` | `string&#124;object` | Service class name or an existing instance. |
+| `$arguments` | `mixed` | Arguments to initialize class with.<br />-   Optional trailing booleans select serialization followed by sharing. |
 
-**Return Value:**
+**Return:**
 
-`object|null` - Return object instance service class, null otherwise.
+`object` - The service instance.
 
 **Throws:**
 
-- [Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - If service already exist or unable to initiate class.
+- [Luminova\Exceptions\RuntimeException](/error-handling/exception-classes.md#runtimeexception) - If service already exist or unable to initiate class.
 
 > *Note:*
 >
-> Using this method to add a service will not make the service visible across your codebase.
->
-> However, if you pass `true` to serialization, it will store that service and make it discoverable anywhere.
+> Shared instances can be retrieved again in the current process. Serialization also stores a disk copy and implies sharing.

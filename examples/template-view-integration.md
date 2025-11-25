@@ -1,47 +1,35 @@
-# Template View Rendering Examples
+# Render Views and Responses
 
 ***
 
 ## Overview
 
-This documentation covers the basic implementation of template handling within the Luminova framework controllers.
+Render templates, return HTTP responses, and configure view caching, layout paths, and output options.
 
 ***
 
 ## Introduction
 
-Controllers are responsible for handling requests to your application, whether from HTTP or CLI. Upon initialization, a controller method processes the request, receiving necessary parameters and dependencies. After processing, the controller returns a response or performs the appropriate action.
-
-For **MVC applications**, controller classes should be placed in the following directories:
-- `/app/Controllers/Http/` - for HTTP request controllers
-- `/app/Controllers/Cli/` - for CLI command controllers
-
-For [HMVC applications](/introduction/hmvc-design.md), controller classes should be organized as follows:
-- `/app/Modules/Controllers/Http/` - For application entry HTTP request controller.
-- `/app/Modules/Controllers/Cli/` - For application entry CLI command controller if any.
-- `/app/Modules/<Module>/Controllers/Http/` - For application module prefix HTTP request controller.
-- `/app/Modules/<Module>/Controllers/Cli/`  - For application module prefix CLI command controller if any.
+Begin with a controller that renders one template. Keep the named template under the configured views directory. The later examples show how to capture the rendered HTML, attach headers, and reuse rendered output. See the [View Template Rendering](/templates/template-view-rendering.md).
 
 ***
 
 ### HTTP Controllers
 
-Luminova provides two base controller classes for handling HTTP requests, both of which manage requests in a similar manner but differ in their initialization processes.
+Extend the HTTP base controller to handle a request and render a template.
 
 ***
 
-#### Base Controller
-
-Extending [Luminova\Base\Controller](/controllers/http-controller.md) automatically initializes the HTTP request class `Luminova\Http\Request` and the input validation class `Luminova\Security\Validation`.
+Extending [Luminova\Base\Http\AbstractController](/abstract-controller-classes/base-http-controllers.md) automatically initializes the HTTP request class `Luminova\Http\Request` and the input validation class `Luminova\Security\Validation`.
 
 ```php
 // /app/Controllers/Http/MyController.php
-<?php 
+
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class MyController extends Controller 
+class MyController extends AbstractController
 {
     //...
 }
@@ -49,20 +37,23 @@ class MyController extends Controller
 
 ***
 
-### Base Command
+### CLI Controllers
 
-Extending [Luminova\Base\Command](/controllers/cli-command-controller.md) allows the controller to handle command line operations in a manner similar to HTTP controllers. For more details on command line implementation, [see examples](/examples/novakit-command-usages.md).
+Extending [Luminova\Base\Cli\AbstractController](/abstract-controller-classes/base-routable-cli-command-controllers.md) allows the controller to handle command line operations in a manner similar to HTTP controllers. For more details on command line implementation, [see examples](/examples/novakit-command-usages.md).
 
 ```php
 // /app/Controllers/Cli/MyCommand.php
 
 namespace App\Controllers\Cli;
 
-use Luminova\Base\Command as BaseCommand;
+use Luminova\Base\Cli\AbstractController;
 
-class MyCommand extends BaseCommand 
+class MyCommand extends AbstractController
 {
-    //...
+    public function help(array $helps): int
+    {
+        return STATUS_SUCCESS;
+    }
 }
 ```
 
@@ -70,8 +61,7 @@ class MyCommand extends BaseCommand
 
 ## Rendering Controller Responses
 
-In Luminova, you have multiple ways to handle and respond to requests. You can use the **`Luminova\Template\Response`** class, which provides a global `response` function, or utilize the **Template `View`** handling class, readily available in the core application object.
-The primary difference lies in how they receive and process content. Additionally caching is not implemented for response class but for template view object cache is implemented. 
+Use `$this->tpl` in an HTTP controller to render a template and pass it view data. For JSON, plain text, or a downloadable file, use the `Response` class or the `response()` helper. The template view handles page caching.
 
 ***
 
@@ -84,16 +74,16 @@ The `Response` class allows you to handle any type of response rendering without
 
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
-use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Prefix;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Error('api', onError: [ErrorController::class, 'onApiError'])]
-class BookController extends Controller 
+#[Prefix('/api/(:base)', onError: [AppError::class, 'onApiError'])]
+class BookController extends AbstractController
 {
     #[Route('/api/books', methods: ['POST'])]
-    public function apiListBooks(): int 
+    public function books(): int
     {
         $books = [
             ['id' => 100, 'name' => 'Basic Programming'],
@@ -121,9 +111,9 @@ When you pass the template file name without the extension, the `View` object au
 #### Template File Example
 
 ```php
-// /resources/Views/books.php
+// /resources/Views/books.php ?>
 <!DOCTYPE html>
-<html lang="en"> 
+<html lang="en">
 <head>
     <title><?php $this->_title;?></title>
 </head>
@@ -147,16 +137,16 @@ When you pass the template file name without the extension, the `View` object au
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
-use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Prefix;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Error(onError: [ErrorController::class, 'onWebError'])]
-class BookController extends Controller 
+#[Prefix('/(:base)', onError: [AppError::class, 'onWebError'])]
+class BookController extends AbstractController
 {
     #[Route('/books', methods: ['GET'])]
-    public function webShowBooks(): int 
+    public function books(): int
     {
         // Assume loading books from a database.
         $books = [
@@ -186,14 +176,14 @@ Here's how you can achieve this:
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
-use Luminova\Utility\Email\Mailer;
-use Luminova\Attributes\Route;
 use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Route;
+use App\Errors\Controllers\AppError;
+use Luminova\Components\Email\Mailer;
+use Luminova\Base\Http\AbstractController;
 
-#[Error(onError: [ErrorController::class, 'onWebError'])]
-class BookController extends Controller
+#[Prefix('/(:base)', onError: [AppError::class, 'onWebError'])]
+class BookController extends AbstractController
 {
     #[Route('/books/send', methods: ['GET'])]
     public function sendShowBooks(string $email): int
@@ -212,7 +202,7 @@ class BookController extends Controller
         Mailer::to($email)->send($content);
 
         // Redirect the user after sending the email
-        $this->app->redirect('thank-you');
+        \Luminova\Funcs\redirect('/thank-you');
         return STATUS_SUCCESS;
     }
 }
@@ -237,26 +227,26 @@ Here's how you can do it:
 ```php
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
-use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Prefix;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Error(onError: [ErrorController::class, 'onWebError'])]
-class MyController extends Controller 
+#[Prefix('/(:base)', onError: [AppError::class, 'onWebError'])]
+class MyController extends AbstractController
 {
     #[Route('/books', methods: ['GET'])]
-    public function webShowBooks(): int 
+    public function books(): int
     {
         // Set multiple headers at once using an array
-        $this->app->headers([
+        $this->tpl->headers([
             'Content-Type' => 'text/html; charset=utf-8',
             'X-Custom-Header' => 'CustomValue'
         ]);
-        
+
         // Or set a single header using key-value pairs
-        $this->app->header('Content-Type', 'text/html; charset=utf-8');
-        
+        $this->tpl->header('Content-Type', 'text/html; charset=utf-8');
+
         return $this->view('books');
     }
 }
@@ -273,8 +263,8 @@ This flexibility ensures that you can customize the headers sent with your views
 
 ### Application View Caching Examples
 
-The template view in Luminova allows you to cache content, serving a cached version of the page upon revisits. 
-Caching can be implemented either automatically or manually to learn more about view caching [read documentation](/cache/static-html-cache.md).
+The template view in Luminova allows you to cache content, serving a cached version of the page upon revisits.
+Caching can be implemented either automatically or manually to learn more about view caching [read documentation](/caching/view-template-caching.md).
 
 To enable page view caching, update your environment variables as follows:
 
@@ -295,19 +285,19 @@ This method allows you to render cached content if it is still valid. The callba
 ```php
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
-use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Prefix;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Error(onError: [ErrorController::class, 'onWebError'])]
-class MyController extends Controller 
+#[Prefix('/(:base)', onError: [AppError::class, 'onWebError'])]
+class MyController extends AbstractController
 {
     #[Route('/books', methods: ['GET'])]
-    public function webShowBooks(): int 
+    public function books(): int
     {
-        // The first argument is the type of view content.
-        $this->app->onExpired('html', function() {
+        // Select the template before checking its cached response.
+        return $this->tpl->view('books')->onExpired(function (): int {
             $books = [
                 ['id' => 100, 'name' => 'Basic Programming'],
                 ['id' => 1001, 'name' => 'Advanced Programming']
@@ -330,21 +320,21 @@ This approach uses a traditional if-else check to first verify if the cache has 
 ```php
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
-use Luminova\Attributes\Error;
-use App\Errors\Controllers\ErrorController;
+use Luminova\Attributes\Prefix;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Error(onError: [ErrorController::class, 'onWebError'])]
-class MyController extends Controller 
+#[Prefix('/(:base)', onError: [AppError::class, 'onWebError'])]
+class MyController extends AbstractController
 {
     #[Route('/books', methods: ['GET'])]
-    public function webShowBooks(): int 
+    public function books(): int
     {
         // Set an expiration time (in seconds) or leave blank/null to use the default expiration.
-        $this->app->cache(3600);
+        $this->tpl->view('books')->cache(3600);
 
-        if ($this->app->expired()) {
+        if ($this->tpl->expired()) {
             $books = [
                 ['id' => 100, 'name' => 'Basic Programming'],
                 ['id' => 1001, 'name' => 'Advanced Programming']
@@ -355,7 +345,7 @@ class MyController extends Controller
             ]);
         }
 
-        return $this->app->reuse();
+        return $this->tpl->reuse();
     }
 }
 ```
@@ -366,21 +356,21 @@ In these examples, when a GET request is sent to `https://example.com/books`, th
 
 ### Serving Static Content
 
-Luminova supports serving static content, meaning that when content is cached, your controller class or method will not be invoked upon page visits. 
-Instead, the cached version is served, enhancing performance. 
+Luminova supports serving static content, meaning that when content is cached, your controller class or method will not be invoked upon page visits.
+Instead, the cached version is served, enhancing performance.
 
 To enable static cache serving, specify the list of supported static content types in your environment configuration file (`.env`).
 
 #### Example:
 
-In the following example, we specify the supported view content types as `HTML` and `JSON`. 
+In the following example, we specify the supported view content types as `HTML` and `JSON`.
 This configuration instructs the framework to process any URLs ending with these extensions. If a corresponding view exists, it will be served.
 
 ```bash
 page.caching.statics = html|json
 ```
 
-In this case, if a user visits `https://example.com/books.html`, the cached content will be served if available; otherwise, it will be cached. 
+In this case, if a user visits `https://example.com/books.html`, the cached content will be served if available; otherwise, it will be cached.
 Conversely, since there is no view matching `.json`, visiting `https://example.com/books.json` will trigger a 404 error.
 
 ***
@@ -396,13 +386,13 @@ To exclude views from caching, define them as follows:
 ```php
 namespace App;
 
-use Luminova\Foundation\Core\Application as CoreApplication;
+use Luminova\Foundation\Core\AbstractApplication;
 
-class Application extends CoreApplication
+class Application extends AbstractApplication
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
-		$this->noCaching([
+		$this->cacheExclude([
 			'edit_book',
 			'book_payment',
 			'book_cart'
@@ -420,11 +410,9 @@ If you have many views but only want to cache one, you can use the `cacheOnly` m
 ```php
 namespace App;
 
-use Luminova\Foundation\Core\Application as CoreApplication;
-
-class Application extends CoreApplication
+class Application extends Luminova\Foundation\Core\AbstractApplication
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
 		// Accepts a string or an array of views.
 		$this->cacheOnly('books');
@@ -461,11 +449,11 @@ Here's how you can set it up:
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class WebController extends Controller
+class WebController extends AbstractController
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
 		// No need to change the directory; it uses the default root directory.
 	}
@@ -477,11 +465,11 @@ class WebController extends Controller
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class ApiController extends Controller
+class ApiController extends AbstractController
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
 	 	// Organize API views in /resources/Views/apis/
 		$this->setFolder('apis');
@@ -494,14 +482,14 @@ class ApiController extends Controller
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class AdminController extends Controller
+class AdminController extends AbstractController
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
 		// Organize admin views in /resources/Views/admins/
-		$this->setFolder('admins'); 
+		$this->setFolder('admins');
 	}
 }
 ```
@@ -531,16 +519,17 @@ In your application controller's `onCreate` or `__construct` method, you can cal
 
 namespace App\Controllers;
 
-use Luminova\Base\Controller;
+use Luminova\Base\Http\AbstractController;
 
-class AdminController extends Controller
+class AdminController extends AbstractController
 {
-	protected function onCreate(): void 
+	protected function onCreate(): void
 	{
-		$this->codeblock(
-			false,  // Exclude code blocks from minification
-			true    // Include a copy button with the code block
-		); 
+		$this->minify(
+            true,    // Enable minification
+			false,   // Exclude code blocks from minification
+			true     // Include a copy button with the code block
+		);
 	}
 }
 ```
@@ -549,7 +538,7 @@ By using this approach, you can maintain both the readability of your code sampl
 
 ***
 
-### Object Exportation in Luminova
+### Object Exportation
 
 Luminova provides two rendering modes for templates, which can be configured in your application's template configuration class located at `/app/Config/Template.php`. These modes allow you to choose your preferred coding style and determine how templates interact with application objects.
 
@@ -564,17 +553,17 @@ However, to still access protected or public properties defined in the applicati
 
 namespace App\Controllers;
 
-use App\Models\Users;
-use App\Utils\Foo;
 use App\Utils\Bar;
 use App\Utils\Baz;
-use Luminova\Base\Controller;
+use App\Utils\Foo;
+use App\Models\Users;
+use Luminova\Base\Http\AbstractController;
 
-class AdminController extends Controller
+class AdminController extends AbstractController
 {
 	protected Users $users;
 
-	public function __construct() 
+	public function __construct()
 	{
 		// Initialize and export an instance of the Users class
 		$this->users = new Users();

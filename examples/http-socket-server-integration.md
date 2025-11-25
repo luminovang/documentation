@@ -1,32 +1,34 @@
-# HTTP Socket Server Examples
+# Run an HTTP Socket Server
 
 ***
 
 ## Overview
 
-In this example, we demonstrate how to create a simple HTTP Server to handle incoming HTTP, WebSocket, and SocketIO requests, routing each request accordingly.
+Start the HTTP socket server and register handlers for local HTTP or WebSocket communication.
 
 ***
 
 ## Introduction
 
-This example demonstrates how to build a simple HTTP server capable of handling real-time communication using `HTTP`, `WebSocket`, and `Socket.IO` protocols. It also incorporates graceful shutdown and commands to start and stop the server.
+Run this example as a local CLI process in its own terminal. Use a loopback address for the first test and choose an available port. Start the server before testing a handler from another terminal or a browser. See the [Real-Time Communication using HTTP Socket Server](/http-socket-server/real-time-communication.md).
 
----
+***
 
 ### Getting Started
 
-#### Prerequisites:
+#### Prerequisites
 - **Luminova Framework**: Make sure you've installed the framework and its dependencies.
-- **PHP CLI**: The server runs through PHP's CLI (Command Line Interface).
+- **PHP CLI with PCNTL**. Check that `php -m` lists `pcntl` before you start.
 
----
+***
 
 ### Setting Up the Server
 
 1. **Autoload Dependencies**: Before running the server, you'll need to load the composer dependencies. This is handled automatically by Luminova's `Boot.php`.
 
 ```php
+use Luminova\Boot;
+
 require __DIR__ . '/system/Boot.php';
 Boot::cli();  // Initialize CLI environment
 ```
@@ -54,18 +56,18 @@ php server --stop
 php server --stop --kill
 ```
 
----
+***
 
-### Full Sample Code
+### Create the Server Script
+
+Save the example as `server` in the project root. In a PHP file, place `<?php` before the code below.
 
 ```php
 // /server
-#!/usr/bin/env php
-<?php
-use Luminova\Http\Client\Server;
-use Luminova\Interface\HttpRequestInterface;
-use Luminova\Http\Message\Response;
 use Luminova\Boot;
+use Luminova\Http\Client\Server;
+use Luminova\Http\Message\Response;
+use Luminova\Interface\RequestInterface;
 
 /**
  * Autoload composer dependencies
@@ -100,43 +102,43 @@ $server->disconnect(function(array $client) {
 });
 
 // Set up error handler
-$server->error(function(HttpRequestInterface $request, string $type) {
+$server->error(function(RequestInterface $request, string $type) {
     return new Response(
-        200,
-        ['Content-Type' => 'text/plain'],
-        "Form submitted!"
+        body: "Form submitted!",
+        statusCode: 200,
+        headers: ['Content-Type' => 'text/plain']
     );
 });
 
 // Set up GET route for the root URL
-$server->get('/', function(HttpRequestInterface $request) {
+$server->get('/', function(RequestInterface $request) {
     return new Response(
-        200,
-        ['Content-Type' => 'text/html'],
-        "<h1>Hello, World!</h1>"
+        body: "<h1>Hello, World!</h1>",
+        statusCode: 200,
+        headers: ['Content-Type' => 'text/html']
     );
 });
 
 // Set up GET route for user endpoint
-$server->get('/user', function(HttpRequestInterface $request) {
+$server->get('/user', function(RequestInterface $request) {
     $name = $request->getGet('name', 'Guest');
     return new Response(
-        200,
-        ['Content-Type' => 'text/plain'],
-        "Hello, {$name}"
+        body: "Hello, {$name}",
+        statusCode: 200,
+        headers: ['Content-Type' => 'text/plain']
     );
 });
 
 // Set up POST route for form submission
-$server->post('/submit', function(HttpRequestInterface $request) {
+$server->post('/submit', function(RequestInterface $request) {
     return new Response(
-        200,
-        ['Content-Type' => 'text/plain'],
-        "Form submitted!"
+        body: "Form submitted!",
+        statusCode: 200,
+        headers: ['Content-Type' => 'text/plain']
     );
 });
 
- $server->get('/foo', function(HttpRequestInterface $request) {
+ $server->get('/foo', function(RequestInterface $request) {
     return "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\Response string from foo!";
 });
 
@@ -152,7 +154,7 @@ $server->accept('/socket.io(?:/.*)?', function(string $message, array $payload) 
 
 // Start the server
 if(isset($options['start'])){
-    $server->start()->run();
+    $server->start()->run(sleep: 0);
 }
 
 if(isset($options['stop'])){
@@ -162,3 +164,15 @@ if(isset($options['stop'])){
 // Exit the script
 exit(0);
 ```
+
+***
+
+### Test the GET Route
+
+With the server running, open a second terminal and make a request.
+
+```bash
+curl 'http://127.0.0.1:8081/user?name=Sam'
+```
+
+The response body is `Hello, Sam`. Stop the foreground server with **Ctrl+C**.

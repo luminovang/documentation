@@ -1,18 +1,18 @@
-#  HTTP RESTful API with CRUD Operations
+# Build a REST API for Blog Posts
 
 ***
 
 ## Overview
 
-This guide outlines the basic steps to implement a REST API with full CRUD operations using the Luminova Framework.
+Define API routes, prepare post models and database tables, and implement JSON CRUD handlers.
 
 ***
 
 ## Introduction
 
-This guide walks you through building a RESTful API using the Luminova PHP framework. It covers full CRUD (Create, Read, Update, Delete) functionality, utilizing HTTP methods such as `GET`, `POST`, `PUT`, and `DELETE`.  
+Start with a development database and choose one routing style. Add the model and migration before testing the handlers. Connect the authentication middleware to your application before exposing write routes. See the [HTTP Request Routing](/routing/http-requests-routing.md).
 
-For a working implementation and source code, check out the [Luminova HTTP and CLI REST API Examples on GitHub](https://github.com/luminovang/luminova-rest-api-example).  
+For a working implementation and source code, check out the [Luminova HTTP and CLI REST API Examples on GitHub](https://github.com/luminovang/luminova-rest-api-example).
 
 ***
 
@@ -38,16 +38,31 @@ With attribute-based routing, routes are defined directly on controller methods 
 
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
 use Luminova\Attributes\Route;
 use Luminova\Attributes\Prefix;
-use App\Errors\Controllers\ErrorController;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Prefix(pattern: '/api/v1/(:root)', onError: [ErrorController::class, 'onRestError'])]
-class RestController extends Controller
+#[Prefix(pattern: '/api/v1/(:root)', onError: [AppError::class, 'onRestError'])]
+class RestController extends AbstractController
 {
-  #[Route('/api/v1/posts/(:root)', methods: ['ANY'], middleware: Route::HTTP_BEFORE_MIDDLEWARE)]
-  public function auth(): int {}
+  #[Route('/api/v1/posts/(:root)', methods: ['ANY'], middleware: Route::BEFORE_MIDDLEWARE)]
+  public function auth(): int
+    {
+        $configured = getenv('POSTS_API_TOKEN');
+        $provided = $this->request->getAuth();
+
+        if (
+            is_string($configured) && $configured !== ''
+            && $this->request->isAuth('Bearer')
+            && $provided !== null && hash_equals($configured, $provided)
+        ) {
+            return STATUS_SUCCESS;
+        }
+
+        http_response_code(401);
+        return STATUS_ERROR;
+    }
 
   #[Route('/api/v1/', methods: ['ANY'])]
   public function index(): int {}
@@ -82,26 +97,26 @@ Routes are defined in the `/routes/api.php` file using method chaining, and link
 use Luminova\Routing\Router;
 
 // Api endpoints index
-$router->any('/', 'RestController::index');
+Router::any('/', 'RestController::index');
 
-$router->bind('/v1/posts', function(Router $router) {
-    $router->middleware(Router::ANY_METHOD, '/(:root)', 'RestController::auth');
-    
+Router::bind('/v1/posts', function() {
+    Router::middleware(Router::ANY_METHOD, '/(:root)', 'RestController::auth');
+
     // CRUD routes for posts
-    $router->get('/', 'RestController::list');                   // Retrieve all posts
-    $router->get('/(:int)', 'RestController::read');             // Retrieve a specific post by ID
-    $router->post('/create', 'RestController::create');          // Create a new post
-    $router->put('/update/(:int)', 'RestController::update');    // Update an existing post
-    $router->delete('/delete/(:int)', 'RestController::delete'); // Delete a post by ID
+    Router::get('/', 'RestController::list');                   // Retrieve all posts
+    Router::get('/(:int)', 'RestController::read');             // Retrieve a specific post by ID
+    Router::post('/create', 'RestController::create');          // Create a new post
+    Router::put('/update/(:int)', 'RestController::update');    // Update an existing post
+    Router::delete('/delete/(:int)', 'RestController::delete'); // Delete a post by ID
 });
 ```
 
 - **Middleware**: Protects the routes with authentication.
-- **Index handling**: Ensures that invalid routes are redirected the the `index` method.
+- **Index handling**: Maps the API root to the `index` method. Configure the error handler separately for unmatched paths.
 
 ***
 
-#### Method-Based Routing Index Controller 
+#### Method-Based Routing Index Controller
 
 In your index.php `context` method, add routes prefixes to handle API endpoint request as below:
 
@@ -111,11 +126,11 @@ In your index.php `context` method, add routes prefixes to handle API endpoint r
 Boot::http()->router->context(
   [
     'prefix' => Prefix::API,
-    'error' => [ErrorController::class, 'onRestError'] 
+    'error' => [AppError::class, 'onRestError']
   ],
   [
     'prefix' => Prefix::WEB,
-    'error' => [ErrorController::class, 'onWebError'] 
+    'error' => [AppError::class, 'onWebError']
   ],
   [
     'prefix' => Prefix::CLI
@@ -123,7 +138,7 @@ Boot::http()->router->context(
 )->run();
 ```
 
----
+***
 
 ### Step 2: Define the Models
 
@@ -136,12 +151,12 @@ The model represents the `Posts` entity and interacts with the database.
 
 namespace App\Models;
 
-use Luminova\Base\Model;
+use Luminova\Base\Database\AbstractModel;
 
-class Posts extends Model 
+class Posts extends AbstractModel
 {
-  protected string $table = 'posts'; 
-  protected string $primaryKey = 'pid'; 
+  protected string $table = 'posts';
+  protected string $primaryKey = 'pid';
   protected bool $cacheable = true;
 }
 ```
@@ -155,17 +170,17 @@ The model represents the `Users` entity and interacts with the database.
 
 namespace App\Models;
 
-use Luminova\Base\Model;
+use Luminova\Base\Database\AbstractModel;
 
-class Users extends Model 
+class Users extends AbstractModel
 {
-  protected string $table = 'users'; 
-  protected string $primaryKey = 'user_id'; 
+  protected string $table = 'users';
+  protected string $primaryKey = 'user_id';
   protected bool $cacheable = false;
 }
 ```
 
----
+***
 
 ### Step 3: Database Management
 
@@ -178,21 +193,21 @@ Define your database migration table blueprint.
 
 namespace App\Database\Migrations;
 
-use Luminova\Database\Migration;
 use Luminova\Database\Table;
 use Luminova\Database\Schema;
+use Luminova\Database\Migration;
 
 class PostsMigration extends Migration
 {
   /**
    * Defines the 'posts' table structure.
    */
-  public function up(): void
+  public function up(): bool
   {
-    Schema::create('posts', function (Table $table) {
+    return Schema::create('posts', function (Table $table) {
       $table->prettify = true;
       $table->database = Table::SQLITE;
-      
+
       $table->id('pid');
       $table->uuid('post_uuid')->nullable(false)->unique();
       $table->integer('user_id', 5)->nullable(false);
@@ -205,9 +220,14 @@ class PostsMigration extends Migration
     });
   }
 
-  public function down(): void
+  public function down(): bool
   {
-    Schema::dropIfExists('posts');
+    return Schema::dropIfExists('posts');
+  }
+
+  public function alter(): bool
+  {
+    return true;
   }
 }
 ```
@@ -221,25 +241,26 @@ Add seed data to populate your `posts` table.
 
 namespace App\Database\Seeders;
 
+use function Luminova\Funcs\uuid;
 use Luminova\Database\Seeder;
-use Luminova\Database\Builder;
+use Luminova\Database\Query\Builder;
 
 class PostsSeeder extends Seeder
 {
   /**
    * Inserts sample data into 'posts' table.
    */
-  public function run(Builder $builder): void
+  public function run(Builder $builder): int
   {
-    $builder->table('posts')->insert([
+    return $builder->table('posts')->insert([
       [
-        'post_uuid' => Luminova\Funcs\uuid(),
+        'post_uuid' => uuid(),
         'user_id' => 101,
         'post_title' => 'Getting Started with PHP Luminova',
         'post_body' => 'Learn the basics of setting up and running your first project with PHP Luminova framework.',
       ],
       // Additional seed data
-    ]);        
+    ]);
   }
 }
 ```
@@ -258,8 +279,8 @@ database.mysql.socket = true
 database.mysql.socket.path = /var/mysql/mysql.sock
 ```
 
-> **Note**: 
-> The `socket` configuration is needed for database access on the command line. 
+> **Note**:
+> The `socket` configuration is needed for database access on the command line.
 > Adjust the socket path based on your environment.
 
 **4. Run Migrations and Seeders:**
@@ -276,32 +297,21 @@ After a successful migration, seed the database:
 php novakit db:seed --class=PostsSeeder
 ```
 
----
+***
 
 ### Step 4: Implement Controller Methods
 
 Each method in the `RestController` class corresponds to a specific CRUD operation, processing incoming API requests and interacting with the `Post` model.
 
----
+***
 
 ### auth
 
 **Middleware Authentication**  
 
-Handles API authentication and usage quota validation for requests made to the `/api/v1/posts` endpoint.  
+The `auth()` method in the route setup checks the bearer token before allowing a posts handler to run. Set `POSTS_API_TOKEN` in the server environment before testing, and send the same value in the `Authorization: Bearer …` header. Missing or invalid credentials cause a 401 response. Use HTTPS when sending the token outside local development.
 
-```php
-public function auth(): int {}
-```
-
-- **HTTP Method**: `ANY /api/v1/posts/`
-- **Functionality**:  
-  - Validates the bearer token and user ID.  
-  - Checks the user's quota limit and update used if within limits.  
-  - Returns a success status if authentication and quota checks pass.  
-  - Responds with a `401 Unauthorized` status and an error message if authentication fails.
-
----
+***
 
 ### index
 
@@ -317,7 +327,7 @@ public function index(): int {}
 - **Functionality**:  
   - Renders a `401 Unauthorized` response for invalid or missing endpoints.  
 
----
+***
 
 ### list
 
@@ -337,7 +347,7 @@ public function list(): int {}
     - `204 No Content` if no posts are available.  
   - Includes a `GET` link in each response item for easier navigation.
 
----
+***
 
 ### read
 
@@ -356,7 +366,7 @@ public function read(int $post_id): int {}
     - `200 OK` with the post data if found.  
     - `204 No Content` if the post does not exist.  
 
----
+***
 
 ### create
 
@@ -378,7 +388,7 @@ public function create(): int {}
 - **Validation**:  
   - Ensures `title`, `body`, and `userId` are provided and meet the required criteria.
 
----
+***
 
 ### update
 
@@ -398,7 +408,7 @@ public function update(int $post_id): int {}
     - `200 OK` if the update is successful.  
     - An error message if the update fails.  
 
----
+***
 
 ### delete
 

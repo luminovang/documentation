@@ -4,19 +4,17 @@
 
 ## Overview
 
-Process Handler simplifies executing command processes. It supports multiple execution methods like popen, proc_open, and shell_exec, as well as running closures and working with stream interfaces. 
+Run commands or PHP callbacks and collect their output.
 
 ***
 
 ## Introduction
 
-The **Process Handler** class provides a flexible interface for executing commands or custom code in PHP, with built-in support for various execution methods. It allows commands to be run through executors like `popen`, `proc_open`, `shell_exec`, and `exec`, as well as directly executing PHP closures and handle responses such generators, or stream resources, array, string and many more.
+Luminova’s **Process Handler** runs a command, a PHP callable, or a stream operation. The chosen executor controls how command output is collected. Call `run()` to start the operation, `wait()` when completion is needed, and `getResponse()` to read the result.
 
-In addition, the process class leverages PHP 8.1 **Fiber** (if available) to enable asynchronous execution, allowing non-blocking interaction with commands or user-defined code. This enables the class to wait for processes to complete while offering optional timeouts for checking the status of the process. Once the process completes, the response can be retrieved efficiently.
+---
 
-***
-
-### Features:
+### Features
 - **Multiple Executors**: The class supports running processes using different command execution mechanisms such as:
   - `popen`
   - `proc_open`
@@ -27,15 +25,17 @@ In addition, the process class leverages PHP 8.1 **Fiber** (if available) to ena
 - **Process Lifecycle Management**: The class can manage the lifecycle of a process, including starting, running, waiting for completion, and retrieving responses or outputs.
 - **Timeouts**: It includes the ability to wait for a process with a defined timeout to avoid long-running or hanging processes.
 
-***
+---
 
-### Example Usages:
+### Examples
 
-1. **Executing with proc_open**: 
+1. **Execute a command with proc_open**
    For advanced command execution scenarios, it supports running commands using `proc_open`, allowing more fine-grained control over input/output streams.
 
    ```php
-   $process = Process::withCommand('sleep 10 && echo "Sleep is completed"', Process::EXECUTOR_PROC_OPEN);
+   use Luminova\Utility\Process;
+
+   $process = Process::withCommand('echo "Process complete"', Process::EXECUTOR_PROC_OPEN);
    $process->run();
    $process->wait(15); // Wait for up to 15 seconds
 
@@ -47,34 +47,39 @@ In addition, the process class leverages PHP 8.1 **Fiber** (if available) to ena
    }
    ```
 
-2. **Executing a Callable Function**: 
-   It also supports running a PHP closure or callable, making it versatile for various tasks beyond shell commands.
+2. **Start a process with a callable**
+   Supply a PHP callable when the operation is defined in code. The generator example below shows how to collect yielded output.
 
    ```php
-   $process = Process::withCallback(function() {
-       return "Hello, World!";
+   use Luminova\Utility\Process;
+
+   $process = Process::withCallback(static function (): Generator {
+       yield "Hello, World!";
    });
    $process->run();
+   $process->wait(2);
    ```
 
-3. **Shell Command Execution with shell_exec**: 
+3. **Shell Command Execution with shell_exec**:
    This feature enables executing system commands using `shell_exec` and capturing their output.
 
    ```php
+   use Luminova\Utility\Process;
+
    $process = Process::withCommand('ls -la', Process::EXECUTOR_SHELL);
    $process->run();
    ```
 
-4. **Handling Stream Resources**: 
+4. **Handling Stream Resources**:
    The class can read from or write to streams, like files or network resources, using the stream interface.
 
    ```php
+   use Luminova\Utility\Process;
+
    $stream = fopen('path/to/file.txt', 'r');
    $process = Process::withStream($stream);
    $process->run();
-   $process->wait();
-
-   fclose($stream);
+   $process->wait(2);
 
    // Get the contents read from the stream
    if ($process->isComplete()) {
@@ -83,39 +88,46 @@ In addition, the process class leverages PHP 8.1 **Fiber** (if available) to ena
    }
    ```
 
-5. **Running a Command with popen**: 
+5. **Running a Command with popen**:
    The `Process` class allows for running shell commands using `popen`, providing control over the command output and process flow.
 
    ```php
+   use Luminova\Utility\Process;
+
    $process = Process::withCommand('ls -la', Process::EXECUTOR_POPEN);
    ```
 
-6. **Waiting for Generator Completion**: 
+6. **Waiting for Generator Completion**:
    It can run and wait for PHP generators to complete, making it a versatile tool for handling asynchronous-like operations.
 
    ```php
+   use Luminova\Utility\Process;
+
    $generator = function() {
       yield "Part 1";
       yield "Part 2";
    };
    $process = Process::withCallback($generator);
    $process->run();
-   $process->wait();
+   $process->wait(2);
 
    // Get the generator's output
    if ($process->isComplete()) {
       $response = $process->getResponse();
-      echo "Generator output:\n" . implode("\n", (array) $response);
+      echo "Generator output:\n" . implode("\n", array_filter((array) $response, 'is_string'));
    }
    ```
 
-***
+---
 
-* Class namespace: `Luminova\Utility\Process`
+## Class Definition
 
-***
+* Full namespace: `Luminova\Utility\Process`
+* This class is an ordinary class.
 
-### Constants
+---
+
+## Constants
 
 These constants are predefined process executors which can be pass directory during initialization or along with `withCommand` method.
 
@@ -128,128 +140,108 @@ These constants are predefined process executors which can be pass directory dur
 | `EXECUTOR_CALLBACK`     | public         | string   | Executes process using a custom callback function, allowing flexible execution logic. |
 | `EXECUTOR_STREAM`       | public         | string   | Executes a process using streams, enabling direct access to input/output streams during execution. |
 
-***
+---
+
+Process instances cannot be serialized. Store any configuration needed to recreate a process separately.
+
+---
 
 ## Methods
 
-### constructor
+### __construct
 
 Process constructor.
 
 ```php
-public __construct(
-    \Psr\Http\Message\StreamInterface|Luminova\Utility\Storage\Stream|\Closure|resource|callable|array|string $input, 
-    string $executor, 
-    ?string $cwd = null, 
-    ?array<string,mixed> $env = null
-): mixed
+public function __construct(
+    mixed $input,
+    string $executor = self::EXECUTOR_PROC_OPEN,
+    ?string $cwd = null,
+    ?array $env = null
+)
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$input` | **\Psr\Http\Message\StreamInterface&#124;Luminova\Utility\Storage\Stream&#124;\Closure&#124;resource&#124;callable&#124;array&#124;string** | Command string, callable, or stream to be executed. |
-| `$executor` | **string** | The process executor type (e.g, `Process::EXECUTOR_*`).<br />Can be one of the defined executor constants. |
-| `$cwd` | **string&#124;null** | Optional working directory (default: null). |
-| `$env` | **array<string,mixed>\|null** | Optional environment variables. |
+| `$input` | `mixed` | Command string, callable, or stream to be executed. |
+| `$executor` | `string` | The process executor type (e.g, `Process::EXECUTOR_*`) (default: `self::EXECUTOR_PROC_OPEN`). |
+| `$cwd` | `string\|null` | Optional working directory (default: null). |
+| `$env` | `array<int\|string,mixed>\|null` | Optional environment variables (default: null). |
 
-***
-
-### __sleep
-
-Process serialization is not supported.
-
-```php
-public __sleep(): array
-```
-
-**Throws:**
-
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - Throws when attempt to serialize process.
-
-***
-
-### __wakeup
-
-Process deserialization is not supported.
-
-```php
-public __wakeup(): void
-```
-
-**Throws:**
-
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - Throws when attempt to unserialize process.
-
-***
+---
 
 ### run
 
 Runs the process based on the provided input and executor.
 
 ```php
-public run(): mixed
+public function run(): void
 ```
+
+**Return:**
+
+`void` - This method does not return a value.
 
 **Throws:**
 
-- [Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - Throws if the process fails to run or any error occurs.
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to called while the process is running.
-- [Luminova\Exceptions\InvalidArgumentException](/error-handlers/exceptions.md#invalidargumentexception) - If an invalid command argument is specified.
+- [Luminova\Exceptions\RuntimeException](/error-handling/exception-classes.md#runtimeexception) - Throws if the process fails to run or any error occurs.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to called while the process is running.
+- [Luminova\Exceptions\InvalidArgumentException](/error-handling/exception-classes.md#invalidargumentexception) - If an invalid command argument is specified.
 
-***
+---
 
 ### withCallback
 
 Creates a Process instance with a callback.
 
 ```php
-public static withCallback(callable $callable): self
+public static function withCallback(callable $callable): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$callable` | **callable** | The callable to be executed. |
+| `$callable` | `callable` | The callable to be executed. |
 
-**Return Value:**
+**Return:**
 
-`Process` - Return new static process instance.
+`self` - Return new static process instance.
 
-***
+---
 
 ### withStream
 
 Creates a Process instance with a stream.
 
 ```php
-public static withStream(\Psr\Http\Message\StreamInterface|Luminova\Utility\Storage\Stream|resource $stream): self
+public static function withStream(mixed $stream): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$stream` | **\Psr\Http\Message\StreamInterface&#124;Luminova\Utility\Storage\Stream&#124;resource** | The stream resource to read from. |
+| `$stream` | `mixed` | The stream resource to read from. |
 
-**Return Value:**
+**Return:**
 
-`Process` - Return new static process instance.
+`self` - Return new static process instance.
 
-***
+---
 
 ### withCommand
 
 Creates a Process instance with a command.
 
 ```php
-public static withCommand(
-    array|string $command, 
-    string $executor = self::EXECUTOR_POPEN, 
-    string|null $cwd = null,
-    array<string,mixed>|null $envs = null
+public static function withCommand(
+    array|string $command,
+    string $executor = self::EXECUTOR_POPEN,
+    ?string $cwd = null,
+    ?array $envs = null
 ): self
 ```
 
@@ -257,72 +249,72 @@ public static withCommand(
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$command` | **array&#124;string** | The command to be executed. |
-| `$executor` | **string** | The executor method to use (default: `Process::EXECUTOR_POPEN`). |
-| `$cwd` | **string&#124;null** | Optional working directory (default: null). |
-| `$envs` | **array<string,mixed>&#124;null** | Optional environment variables (default: null). |
+| `$command` | `array<int\|string,mixed>\|string` | The command to be executed. |
+| `$executor` | `string` | The executor method to use (default: Process::EXECUTOR_POPEN). |
+| `$cwd` | `string\|null` | Optional working directory (default: null). |
+| `$envs` | `array<string,mixed>\|null` | Optional environment variables (default: null). |
 
-**Return Value:**
+**Return:**
 
-`Process` - Return new static process instance.
+`self` - Return new static process instance.
 
-***
+---
 
 ### isComplete
 
 Checks if the process has completed execution.
 
 ```php
-public isComplete(): bool
+public function isComplete(): bool
 ```
 
-**Return Value:**
+**Return:**
 
 `bool` - Return true if the process has finished; otherwise, false.
 
-***
+---
 
 ### isRunning
 
-Checks if the process has completed execution.
+Check whether the handler has an open execution.
 
 ```php
-public isRunning(): bool
+public function isRunning(): bool
 ```
 
-**Return Value:**
+**Return:**
 
-`bool` - Return true if the process has finished; otherwise, false.
+`bool` - True while the handler is open. Call `wait()` to collect the response and complete the handler lifecycle.
 
-***
+---
 
 ### isPtySupported
 
 Determines if PTY (Pseudo-Terminal) is supported on the current system.
 
 ```php
-public static isPtySupported(): bool
+public static function isPtySupported(): bool
 ```
 
-**Return Value:**
+**Return:**
 
 `bool` - Return true if PTY is supported, false otherwise.
 
-***
+---
 
 ### isTtySupported
 
 Checks if the current system supports TTY (Teletypewriter).
 
 ```php
-public static isTtySupported(): bool
+public static function isTtySupported(): bool
 ```
 
-**Return Value:**
+**Return:**
 
 `bool` - Return true if TTY is supported, false otherwise.
 
-***
+---
 
 ### getResponse
 
@@ -330,187 +322,199 @@ Retrieves the output response from the executed process.
 The response output, which can be of any type (e.g., string, array).
 
 ```php
-public getResponse(): mixed
+public function getResponse(): mixed
 ```
 
-**Return Value:**
+**Return:**
 
 `mixed` - Returns null if the process has not yet run or if no response is available.
 
-***
+---
 
 ### getPid
 
 Returns the Pid (process identifier), if applicable.
 
 ```php
-public getPid(): ?int
+public function getPid(): ?int
 ```
 
-**Return Value:**
+**Return:**
 
-`int|null` - The process id if running, null otherwise
+`int|null` - The process ID when the handler is open and has a process resource, otherwise `null`.
 
-***
+---
 
 ### getInfo
 
-Returns the Pid (process identifier), if applicable.
+Read the available process status information.
 
 ```php
-public getInfo(): array|false
+public function getInfo(): array|bool
 ```
 
-**Return Value:**
+**Return:**
 
-`array|false` - The process id if running, null otherwise
+`array<string,mixed>|bool` - Stored process metadata when the handler is open and has a process resource, or `false` otherwise. The metadata may be empty. The process status can contain the following fields.
 
-***
+| Key | Type | Description |
+|-----|------|-------------|
+| `command` | `string` | Command line used to start the process. |
+| `pid` | `int` | Process identifier. |
+| `running` | `bool` | Whether the process was running when status was read. |
+| `signaled` | `bool` | Whether a signal terminated the process. |
+| `stopped` | `bool` | Whether a signal stopped the process. |
+| `exitcode` | `int` | Reported exit code. |
+| `termsig` | `int` | Terminating signal number. |
+| `stopsig` | `int` | Stopping signal number. |
+| `cached` | `bool` | Whether PHP reported a cached exit code, when available. |
+
+---
 
 ### getStartTime
 
 Retrieve the process start time in seconds.
 
 ```php
-public getStartTime(): float
+public function getStartTime(): float
 ```
 
-**Return Value:**
+**Return:**
 
-`float` - Return the process start time.
+`float` - Timestamp in seconds set when `wait()` begins.
 
 **Throws:**
 
-- [Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - Throws if process is not started
+- [Luminova\Exceptions\RuntimeException](/error-handling/exception-classes.md#runtimeexception) - Throws if process is not started
 
-***
+---
 
 ### getWorkingDirectory
 
 Gets the working directory.
 
 ```php
-public getWorkingDirectory(): ?string
+public function getWorkingDirectory(): ?string
 ```
 
-**Return Value:**
+**Return:**
 
 `string|null` - Return the current working directory.
 
-***
+---
 
 ### getCommand
 
 Sanitize, replace and retrieve command.
 
 ```php
-public getCommand(): string
+public function getCommand(): string
 ```
 
-**Return Value:**
+**Return:**
 
 `string` - Return command string to be executed.
 
 **Throws:**
 
-- [Luminova\Exceptions\InvalidArgumentException](/error-handlers/exceptions.md#invalidargumentexception) - Throws if an error occurs.
+- [Luminova\Exceptions\InvalidArgumentException](/error-handling/exception-classes.md#invalidargumentexception) - Throws if an error occurs.
 
-***
+---
 
 ### setWorkingDirectory
 
 Sets the current working directory.
 
 ```php
-public setWorkingDirectory(string $cwd): self
+public function setWorkingDirectory(string $cwd): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$cwd` | **string** | The current working directory. |
+| `$cwd` | `string` | The current working directory. |
 
-**Return Value:**
+**Return:**
 
 `self` - Return the instance of process class.
 
 **Throws:**
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to set working directory while the process is running.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to set working directory while the process is running.
 
-***
+---
 
 ### setEnvironment
 
 Sets the environment variables.
 
 ```php
-public setEnvironment(array<string,mixed> $envs): self
+public function setEnvironment(array $envs): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$envs` | **array<string,mixed>** | The environment variables. |
+| `$envs` | `array<string,mixed>` | The environment variables. |
 
-**Return Value:**
+**Return:**
 
 `self` - Return the instance of process class.
 
 **Throws:**
 
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to set environment variables while the process is running.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to set environment variables while the process is running.
 
-***
+---
 
 ### setMode
 
 Sets the mode for opens process file pointer.
 
 ```php
-public setMode(string $mode): self
+public function setMode(string $mode): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$mode` | **string** | The mode to use. |
+| `$mode` | `string` | The mode to use. |
 
-**Return Value:**
+**Return:**
 
 `self` - Return the instance of process class.
 
 **Throws:**
 
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to set mode while the process is running.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to set mode while the process is running.
 
-***
+---
 
 ### setDescriptors
 
 Sets the descriptors specifications.
 
 ```php
-public setDescriptors(array<int,array> $descriptors): self
+public function setDescriptors(array $descriptors): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$descriptors` | **array<int,array>** | The descriptors specifications. |
+| `$descriptors` | `array<int\|string,mixed>` | The descriptors specifications. |
 
-**Return Value:**
+**Return:**
 
 `self` - Return the instance of process class.
 
 **Throws:**
 
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to set descriptors while the process is running.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to set descriptors while the process is running.
 
-***
+---
 
 ### setOptions
 
@@ -520,23 +524,23 @@ This method allows setting specific options for the process, such as blocking pi
 creating a new process group. Options cannot be modified once the process is running.
 
 ```php
-public setOptions(array<string,mixed> $options): 
+public function setOptions(array $options): self
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$options` | **array<string,mixed>** | An associative array of options to set. |
+| `$options` | `array<string,mixed>` | An associative array of options to set. |
 
-**Return Value:**
+**Return:**
 
 `self` - Return the instance of process class.
 
 **Throws:**
 
-- [Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - If an invalid option is provided.
-- [Luminova\Exceptions\BadMethodCallException](/error-handlers/exceptions.md#badmethodcallexception) - If trying to set options while the process is running.
+- [Luminova\Exceptions\RuntimeException](/error-handling/exception-classes.md#runtimeexception) - If an invalid option is provided.
+- [Luminova\Exceptions\BadMethodCallException](/error-handling/exception-classes.md#badmethodcallexception) - If trying to set options while the process is running.
 
 **Supported options include:**
 
@@ -550,36 +554,46 @@ public setOptions(array<string,mixed> $options):
 - `redirect_stderr`: Redirect stderr to stdout (combine output streams).
 - `suppress_errors`: Suppress PHP errors or warnings during the process execution.
 
-***
+---
 
 ### getDescriptors
 
 Gets the descriptors for the process.
 
 ```php
-public getDescriptors(): array
+public function getDescriptors(): array
 ```
 
-**Return Value:**
+**Return:**
 
-`array` - Return the descriptors for the process based on the operating system.
+`array<array-key,mixed>` - Custom descriptors when configured, or the default specifications keyed by file descriptor.
 
-***
+| Key | Type | Description |
+|-----|------|-------------|
+| `0` | `array<int,string>` | Standard input opened as a readable pipe by the child. |
+| `1` | `array<int,string>` | Standard output opened as a writable pipe by the child. |
+| `2` | `array<int,string>` | Standard error opened as a writable pipe by the child. |
+
+---
 
 ### wait
 
 Waits for the process to complete and collects output.
 
 ```php
-public wait(int $timeout): void
+public function wait(int $timeout = 0): void
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$timeout` | **int** | Maximum time to wait in seconds (default: 0 for no timeout). |
+| `$timeout` | `int` | Maximum time to wait in seconds (default: 0 for no timeout). |
+
+**Return:**
+
+`void` - This method does not return a value.
 
 **Throws:**
 
-- [Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - If the process has not been started.
+- [Luminova\Exceptions\RuntimeException](/error-handling/exception-classes.md#runtimeexception) - If the process has not been started or if a timeout-aware executor exceeds the configured wait time.

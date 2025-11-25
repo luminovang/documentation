@@ -1,213 +1,422 @@
-# Autoloading Modules and Composer Dependency
+# Framework Boot and Module Autoloading
 
 ***
 
 ## Overview
 
-Autoloading framework modules and composer third-party libraries based on application environment using the Boot helper class.
+Initialize Luminova for HTTP, CLI, or module loading and resolve framework files with optional PHPVCI support.
 
 ***
 
 ## Introduction
 
-Autoloading in Luminova simplifies the process of pre-loading the framework setup and registering dependencies, including Composer libraries, to make them readily available. This ensures that global functions, constants, and third-party libraries are accessible throughout your application.
+The autoloader class `Luminova\Boot` initializes the framework, loads the modules required by the application, and prepares the runtime for HTTP requests or CLI commands. It loads Composer's autoloader, registers environment settings, and can enable optional application features.
 
-Instead of manually loading the Composer autoloader (`/system/plugins/autoload.php`), you can load Luminova's autoloader (`/system/Boot.php`). This will automatically handle basic initialization and error handling setup.
+> Including `system/Boot.php` automatically starts the warmup phase.
+> Call the appropriate public method to complete bootstrapping for your application context.
 
 ---
-## Usage Examples
 
-### HTTP Example
+## PHPVCI Autoloading
 
-To initialize the HTTP environment and get an instance of the application class:
+Luminova **PHPVCI** allows applications to use a shared framework installation. When PHPVCI is enabled, Boot resolves `system` and `bootstrap` modules from the configured target directory instead of the local application directories.
+
+**Example:**
+
+Boot reads `.phpvci.php` from application root:
 
 ```php
-use Luminova\Boot;
-
-require_once __DIR__ . '/system/Boot.php';
-$app = Boot::http();
+return [
+    'enabled' => true,
+    'version' => '^3.9',
+    'paths' => [
+        'target' => '/var/www/phpvci.packages/releases/3.9.1',
+    ],
+];
 ```
 
-To initialize the HTTP environment without needing the application class instance:
+See the [PHPVCI configuration reader](/boot/phpvci#lmv-docs-readphpvciconfig) or [Luminova PHPVCI Autoloading](/boot/phpvci.md) or [https://github.com/phpvci/phpvci](https://github.com/phpvci/phpvci) for more details.
+
+---
+
+## Quick Start
+
+### Composer Autoloading
+
+Luminova requires [Composer](https://getcomposer.org) for autoloading through `system/plugins/autoload.php`. The Composer autoload file is required even when PHPVCI is enabled.
+
+If the file is missing, Boot stops and reports an autoload error. In development, the error includes the checked file path. In production, the path is omitted.
+
+---
+
+### Initialize in HTTP
+
+Luminova uses `Boot::http()` in an HTTP entry point (`public/index.php`) to initialize the framework and retrieve the application instance.
 
 ```php
+// /public/index.php
 use Luminova\Boot;
 
-require_once __DIR__ . '/system/Boot.php';
-Boot::init();
+require_once  '/path/to/system/Boot.php';
+
+Boot::http()->router->context()->run();
 ```
 
-### CLI Example
+`Boot::http()` calls `Boot::init()`, checks the environment mode, and returns the application instance resolved from `App\Kernel`.
 
-For command-line interface (CLI) initialization:
+---
+
+### Initialize in CLI
+
+Luminova uses `Boot::cli()` in `novakit` command-line entry point.
 
 ```php
+#!/usr/bin/env php
+<?php
 use Luminova\Boot;
 
-require_once __DIR__ . '/system/Boot.php';
+require  '/path/to/system/Boot.php';
+
 Boot::cli();
+
+// novakit command.
 ```
 
 ---
 
-## Class Definition
+### Initialize without retrieving the application
 
-* **Namespace**: `Luminova\Boot`
-* **Type**: Final class, cannot be extended.
-
----
-
-## Methods
-
-### init
-
-Initializes the HTTP environment for web and API applications.
-
-Warms up the application, registers error handlers, and loads core modules.
-
-```php
-public static init(): void
-```
-
-> Similar to the `http()` method but does not return the application instance.
-
-**Usage:**
+`Boot::init()` performs the HTTP boot process and registers the framework error handlers, but does not return the application instance or check the environment mode.
 
 ```php
 use Luminova\Boot;
 
-require_once __DIR__ . '/system/Boot.php';
+require_once  '/path/to/system/Boot.php';
 
 Boot::init();
 ```
 
 ---
 
-### autoload
+### Load framework modules only
 
-Initializes all required autoload modules.
-
-Wrapper for `warmup()` and `finish()`. Loads core modules and prepares the application context without registering error handlers or configuring the CLI environment.
-
-```php
-public static autoload(): void
-```
-
-> Use this to ensure Composer and framework modules are available in the current context.
-
-**Usage:**
+`Boot::autoload()` runs warmup and finish without registering error handlers or configuring CLI-specific settings.
 
 ```php
 use Luminova\Boot;
 
-require_once __DIR__ . '/system/Boot.php';
+require_once  '/path/to/system/Boot.php';
 
 Boot::autoload();
 ```
 
 ---
 
+## Boot Lifecycle
+
+Boot has two main phases: **warmup** and **finish**. The public methods add context-specific behavior around these phases.
+
+| Method | Behavior |
+|--------|----------|
+| `Boot::http()` | Runs `init()`, checks the environment mode, and returns the application instance. |
+| `Boot::init()` | Runs warmup, registers error handlers, and runs finish. |
+| `Boot::cli()` | Checks the PHP SAPI, runs warmup, applies CLI settings, defines standard streams, and runs finish. |
+| `Boot::autoload()` | Runs warmup and finish without registering error handlers or applying CLI settings. |
+
+---
+
+### Warmup
+
+Warmup runs automatically when `system/Boot.php` is included. The `APP_BOOT_WARMUP_COMPLETED` constant prevents the full sequence from running more than once in the same PHP process.
+
+On the first run, Boot:
+
+1. Defines `APP_BASE_PATH` if it is not already defined. It uses the `APP_BASE_PATH` process environment variable, then `$_ENV['APP_BASE_PATH']`, and otherwise the parent directory of `system/`. Trailing slash and backslash characters are removed.
+2. Reads the `.phpvci.php` configuration.
+3. Loads the local Composer autoloader from `system/plugins/autoload.php`.
+4. Loads `bootstrap/polyfills.php`, followed by `system/Luminova.php`, `system/Runtime.php`, and `system/Config/Env.php`. PHPVCI may change the source directory for `system` and `bootstrap` modules if configured and enabled.
+5. Registers environment values through `Env::register()`.
+6. Loads `bootstrap/constants.php` and applies the HTTP method override when supported.
+7. Loads `bootstrap/Funcs/functions.php`, `bootstrap/Funcs/strings.php`, and `bootstrap/Funcs/arrays.php`.
+8. Applies PHP runtime settings from the environment configuration.
+9. Defines `APP_BOOT_WARMUP_COMPLETED` and starts performance profiling when maintenance mode is off. Profiling records data only when its environment settings allow it.
+
+On subsequent calls, warmup reapplies the HTTP method override and returns without loading the modules again.
+
+---
+
+### Context-specific initialization
+
+- `init()`, `http()`, and `cli()` register framework error handlers with `Error::register()` after warmup.
+- `cli()` accepts the `cli` and `phpdbg` SAPIs. It enables CLI error reporting, defines `CLI_ENVIRONMENT` if needed, and initializes `STDIN`, `STDOUT`, and `STDERR` through `Runtime::defineStandardStreams()`.
+- `http()` calls `init()`. If the environment is neither production nor staging and the request is not from localhost, it exits with an environment mode error. Otherwise, it returns the application instance from `App\Kernel`.
+- `autoload()` adds no context-specific initialization between warmup and finish.
+
+---
+
+### Finish
+
+Finish runs whenever `http()`, `init()`, `cli()`, or `autoload()` is called. It:
+
+1. Checks PHPVCI version compatibility when PHPVCI autoloading is active.
+2. Registers optional application features on the first finish only.
+3. Defines `APP_BOOT_COMPLETED`.
+4. Enters maintenance mode and exits if `MAINTENANCE` is enabled.
+5. Otherwise, for non-command requests, checks whether it can serve a static cached page. If a cached page is served, the script exits with `STATUS_SUCCESS`.
+
+Optional feature registration is skipped after `APP_BOOT_COMPLETED` is defined. The PHPVCI version check and maintenance or static-cache checks are still reached on each finish call.
+
+---
+
+## Class Definition
+
+* Full namespace: `Luminova\Boot`
+* This class is final.
+
+---
+
+## Constants
+
+These constants are defined during boot.
+
+| Constant | When it is defined |
+|----------|--------------------|
+| `APP_BASE_PATH` | During warmup, if not already defined. |
+| `APP_BOOT_WARMUP_COMPLETED` | At the end of the first warmup. |
+| `APP_BOOT_COMPLETED` | During finish, after optional feature registration. |
+| `CLI_ENVIRONMENT` | During `Boot::cli()`, if not already defined. |
+| `USER_DEFINED_GLOBAL_HELPER` | After developer helper functions are loaded. |
+| `USER_MODULE_AUTOLOAD` | After at least one class alias is registered. |
+
+Boot also reads constants such as `PRODUCTION`, `STAGING`, `MAINTENANCE`, `STATUS_SUCCESS`, and `STATUS_ERROR`; it does not define those constants itself.
+
+---
+
+## Public Methods
+
 ### http
 
-Prepares the HTTP environment for web and API applications.
-
-Typically used in `public/index.php`. Ensures the application is warmed up, registers error handlers, and loads required core modules before returning the application instance.
+Initializes the framework for HTTP requests and returns the application instance.
 
 ```php
-public static http(): App\Application<CoreApplication, LazyObjectInterface>
+public static function http(): AbstractApplication
 ```
 
-**Returns**
+**Returns:**
 
-`\App\Application<Luminova\Foundation\Core\Application,Luminova\Interface\LazyObjectInterface>` - Return the application instance.
+`Luminova\Foundation\Core\AbstractApplication`, the application instance resolved from `App\Kernel`.
 
-**Usage:**
+If the environment is neither production nor staging and the request is not from localhost, the method exits with an environment mode error.
 
-```php
-// /public/index.php
-use Luminova\Boot;
- 
-require_once __DIR__ . '/../system/Boot.php';
- 
-Boot::http()->router->context(...)->run();
-```
- 
 ---
 
 ### cli
 
-Prepares the CLI environment.
-
-Intended for use in custom CLI scripts. Autoloads required files, enables error reporting, validates the SAPI type, defines CLI constants, and completes the bootstrapping process.
+Initializes the framework for CLI commands.
 
 ```php
-public static cli(): void
+public static function cli(): void
 ```
 
-**Usage:**
-```php
-// /bin/script.php
+The method sets `display_errors`, `display_startup_errors`, and `log_errors` to `1`, sets `html_errors` to `0`, and sets `error_reporting` to `E_ALL`. It defines `CLI_ENVIRONMENT` from `cli.environment.mode`, which defaults to `testing`, if the constant is not already defined. It also defines standard CLI streams when they are missing.
 
-#!/usr/bin/env php
-<?php
+---
+
+### init
+
+Initializes the framework and registers error handlers without returning the application instance.
+
+```php
+public static function init(): void
+```
+
+Unlike `http()`, it does not perform the environment mode check.
+
+---
+
+### autoload
+
+Loads the framework modules and completes bootstrapping without registering error handlers or configuring CLI settings.
+
+```php
+public static function autoload(): void
+```
+
+---
+
+### isPhpVciAutoload
+
+Checks whether PHPVCI autoloading can be used with the loaded configuration.
+
+```php
+public static function isPhpVciAutoload(): bool
+```
+
+**Returns:**
+
+`true` when shared loading is enabled with a nonempty version and an existing target directory. Otherwise returns `false`.
+
+---
+
+### resolveFilepath
+
+Resolves an existing file path from the selected framework directory.
+
+```php
+public static function resolveFilepath(string $file, string $from = 'system'): ?string
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$file` | `string` | Relative file path. Leading forward slashes are removed. |
+| `$from` | `'system'&#124;'bootstrap'&#124;'plugins'` | Source directory, defaulting to `system`. |
+
+**Returns:**
+
+`string|null` - Return the resolved file path if the file exists, or `null` for an empty file path, unsupported source, or missing file.
+
+PHPVCI is considered for `system` and `bootstrap` paths, but not for `plugins` or the exact `system/Boot.php` path.
+
+```php
 use Luminova\Boot;
 
-require __DIR__ . '/system/Boot.php';
+$luminova = Boot::resolveFilepath('Luminova.php');
+$autoload = Boot::resolveFilepath('autoload.php', 'plugins');
+$constants = Boot::resolveFilepath('constants.php', 'bootstrap');
 
-Boot::cli();
-
-// Your cli implementation
+if ($luminova === null) {
+    // The file was not found in the resolved directory.
+}
 ```
 
 ---
 
-### warmup
+### resolveErrorTemplate
 
-Loads core modules and prepares the application environment.
-
-Ensures constants, functions, error handlers, setting time zones, adjusting execution limits, configuring script behavior and loads core framework modules in the correct order. Also applies HTTP method spoofing early to ensure routing uses the correct request method.
+Resolve an error template path. The default lookup checks `app/Errors/Defaults/` first, then the framework error templates. Framework templates can come from the active PHPVCI release.
 
 ```php
-public static warmup(): void
-```
-
-> **Note:** The `warmup` method is automatically called when the `Boot` class is loaded. You may not need to call this method again.
-
----
-
-### shouldDefineCommandStreams
-
-Ensures CLI standard streams (`STDIN`, `STDOUT`, `STDERR`) are defined.
-
-This method uses `tryFopen()` to safely define the CLI standard streams if not already set.
-
-```php
-public static shouldDefineCommandStreams(): void
-```
-
----
-
-### tryFopen
-
-Opens a file using `fopen()` with exception handling.
-
-If the file can't be opened or an error occurs, a RuntimeException is thrown.
-
-```php
-public static tryFopen(string $filename, string $mode): ?resource
+public static function resolveErrorTemplate(
+    string $filename = 'xxx.php',
+    ?string $mode = null
+): ?string
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
-|-----------|------|-------------|
-| `$filename` | **string** | The path to file. |
-| `$mode` | **string** | File access mode (e.g., `r`, `w`). |
+|---|---|---|
+| `$filename` | `string` | Template filename (default `xxx.php`). |
+| `$mode` | `string&#124;null` | Use `app` or `system` to search just that directory. The default `null` searches both. |
 
-**Return Value:**
+**Return:**
 
-`resource|null` - Return a valid stream resource.
+`string|null` - The template path, or `null` if the search finds no file.
 
-**Throws:**
+---
 
-[Luminova\Exceptions\RuntimeException](/error-handlers/exceptions.md#runtimeexception) - If the file can't be opened.
+## File Resolution Rules
+
+Boot resolves modules from the following directories:
+
+| Source | Local resolution | PHPVCI resolution |
+|--------|------------------|-------------------|
+| `system` | Directory containing local `Boot.php` | `{target}/system/` |
+| `bootstrap` | `APP_BASE_PATH/bootstrap/` | `{target}/bootstrap/` |
+| `plugins` | Local `system/plugins/` | Not used |
+| `app` | `APP_BASE_PATH/app/` | Not used |
+
+Key rules:
+
+- `system/Boot.php` is loaded locally. PHPVCI does not replace the boot file that starts the process.
+- `system/plugins/*`, including `system/plugins/autoload.php`, always uses the local installation.
+- PHPVCI can resolve other `system/*` files and `bootstrap/*` files when the configuration has a non-empty version and target.
+- Application files, including module configuration, developer helper functions, and the maintenance page, are loaded from `app/`.
+- If PHPVCI is disabled or its required values are missing, public path resolution and internal module imports use the local directories.
+
+For example, with `paths.target` set to `/var/www/phpvci.packages/releases/3.9.1`:
+
+```php
+Boot::resolveFilepath('Luminova.php');
+// /var/www/phpvci.packages/releases/3.9.1/system/Luminova.php
+
+Boot::resolveFilepath('constants.php', 'bootstrap');
+// /var/www/phpvci.packages/releases/3.9.1/bootstrap/constants.php
+
+Boot::resolveFilepath('Boot.php');
+// The local system/Boot.php
+
+Boot::resolveFilepath('autoload.php', 'plugins');
+// The local system/plugins/autoload.php
+```
+
+---
+
+## Features
+
+### Optional application features
+
+During the first finish, Boot checks these environment settings. Each feature is enabled only when its setting is truthy.
+
+| Setting | Action |
+|---------|--------|
+| `feature.app.dev.functions` | Loads `app/Utils/Global.php` and defines `USER_DEFINED_GLOBAL_HELPER`. |
+| `feature.app.autoload.psr4` | Registers the application PSR-4 autoloader with `Autoloader::register()`. |
+| `feature.app.services` | Registers application services with `Factory::register()`. |
+| `feature.app.class.alias` | Reads `app/Config/Modules.php` and registers its `alias` entries with `class_alias()`. |
+
+All four settings default to `false` when not configured.
+
+The `app/Config/Modules.php` file can return aliases as `alias => class name` pairs:
+
+```php
+return [
+    'alias' => [
+        'Helper' => \App\Utils\Helper::class,
+    ],
+];
+```
+
+If an alias cannot be registered, Boot logs a warning and continues. `USER_MODULE_AUTOLOAD` is defined only when at least one alias is successfully registered.
+
+---
+
+### HTTP Method Override
+
+Outside production and outside the CLI SAPI, Boot can override a `POST` request method. It checks `$_POST['_METHOD']`, then `$_POST['_method']`, then `$_GET['_method']`. Values are trimmed and converted to uppercase. Only `PUT`, `DELETE`, `PATCH`, and `OPTIONS` are accepted, and the selected value is stored in `$_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE']`.
+
+---
+
+### Static Page Cache
+
+During finish, Boot checks for a static cached response when `page.caching` is enabled and the request URI ends with one of the configured static extensions returned by `Runtime::getStaticCacheTypes()`.
+
+If a valid cache is found, Boot serves it and exits with `STATUS_SUCCESS`. If no usable cache is found for a matching extension, the extension is removed from the URI so the request can continue through normal routing.
+
+---
+
+### Maintenance Mode
+
+If `MAINTENANCE` is enabled, Boot stops normal request processing.
+
+- **CLI:** Prints a maintenance error and exits with `STATUS_ERROR`.
+- **HTTP:** Sends a non-cacheable `503 Service Unavailable` response, uses `app.maintenance.retry` (default `3600`) for the retry value, and loads `app/Errors/Defaults/maintenance.php`. If that file cannot be loaded, Boot sends a generic service-unavailable response. The script then exits.
+
+---
+
+### Runtime and Environment Settings
+
+During warmup, Boot applies these settings from the environment configuration:
+
+| Setting | Behavior |
+|---------|----------|
+| Error reporting | For non-CLI requests, production outside staging excludes notices and deprecations. Other modes use `E_ALL`. |
+| `debug.display.errors` | Controls browser error display outside CLI. It is honored in staging or non-production mode. |
+| Error output wrapper | Non-CLI PHP errors are wrapped in `<span class="php-core-error">`. |
+| `zend.exception_ignore_args` | Set to `1` in production outside staging, otherwise `0`. |
+| `script.execution.limit` | Passed to `Runtime::setExecutionTime()` when configured. |
+| `app.timezone` | Passed to `Runtime::setTimezone()` when non-empty. |
+| `app.mb.encoding` | Passed to `Runtime::setEncoding()` when non-empty. |
+| `script.ignore.abort` | Passed to `Runtime::setIgnoreUserAbort()` when configured. |
+
+`Runtime::profiling('start')` is called at the end of warmup. Profiling only records data when the relevant profiling environment settings allow it.

@@ -1,600 +1,339 @@
-# Migration Guide for Version 3.6.8
+# Migration Guides to 3.9.5
 
 ***
 
 ## Overview
 
-Step-by-step instructions for upgrading your application to Luminova version 3.6.8, covering changes, renames, new features, and required adjustments.
+Upgrade steps to Luminova 3.9.5 for application and controller classes, custom extensions, task scheduling, and changed APIs.
 
 ***
 
 ## Introduction
 
-Version **3.6.8** introduces broad cleanup, optimizations, renames, and new features across Luminova’s core modules. This guide walks you through the key changes and what you need to adjust when migrating.
+Start with the version of `luminovang/framework` installed in your project. This guide covers the changes between 3.9.4 and 3.9.5. If your project is on an earlier version, apply the migration instructions for the intervening versions before following these steps.
 
-## Core Changes
-
-* Significant renaming and restructuring of core classes for consistency.
-* Optimizations and bug fixes across all modules.
-* Improved template view engine performance.
-* Enhanced exception handling system.
+Start with your application and controllers, then check the sections for the features you use. The [3.9.5 changelog](/docs/changelog.md) lists the deprecated compatibility classes and removed APIs.
 
 ---
 
 ## Before You Start
 
-Before upgrading, **backup your project**.
-A migration always has the chance of breaking custom code, so you want a safe way back if something goes wrong.
+Back up your project files and database. Keep your current `composer.json` and `composer.lock` so you can restore the dependencies you were running before the upgrade. Make the changes in a development or staging environment first.
 
----
-
-## Step 1: Install or Update
-
-### Option A: Fresh Installation
-
-Create a new folder for your project and run:
+Check the installed framework version and the versions available to Composer.
 
 ```bash
-composer create-project luminovang/luminova .
+composer show luminovang/framework
+composer show luminovang/framework --all
 ```
 
-### Option B: Update an Existing Project
-
-Inside your current project directory:
+When 3.9.5 is available from your Composer repository and your project constraint allows it, run the targeted update from your project directory.
 
 ```bash
-composer update
+composer update luminovang/framework:3.9.5
+composer show luminovang/framework
 ```
 
-This pulls in the latest 3.6.8 changes.
+If your project pins 3.9.4 exactly, update the requirement in `composer.json` first. Review the resulting lock file and run `composer check-platform-reqs` in the target environment before deploying. See [System Requirements](/introduction/requirements.md).
 
 ---
 
-## Step 2: Enable Debug Output
-
-After installation or update, open your `.env` file and temporarily enable debugging:
-
-```ini
-debug.display.errors = true
-debug.show.tracer = true
-```
-
-This makes it easier to spot issues during migration.
-Turn them off later when everything is stable.
-
----
-
-## Step 3: Move Your Files Back (For Fresh Installs)
-
-If you installed a clean copy of the framework, now copy your project files into the new structure.
-
-### Resources
-
-Move your old view files:
-
-```
-old-project/resources/Views/* → new-project/resources/Views/*
-```
-
-Then apply these changes:
-
-* Rename `404.php` → `4xx.php`
-* Rename `500.php` → `5xx.php`
-* Delete the old `system_errors` folder and any files inside it
-
-**If you updated instead of reinstalling:**
-Make sure the view directory is now named **Views** (capital V).
-The old lowercase `views` is no longer valid.
-
----
-
-## Step 4: Update Your Controllers
-
-Copy your controllers:
-
-```
-old-project/app/Controllers/* → new-project/app/Controllers/*
-```
-
-### Controller Namespace Change
-
-The base controller class has moved:
-
-Old:
-
-```php
-Luminova\Base\BaseController // for HTTP Controller
-Luminova\Base\BaseCommand    // for CLI Controller
-```
-
-New:
-
-```php
-Luminova\Base\Controller // for HTTP Controller
-Luminova\Base\Command    // for CLI Controller
-```
-
-Update any affected controllers.
-
-### HTTP Controllers Update
-
-**Before:**
-
-```php
-namespace App\Controller\Http;
-
-use Luminova\Base\BaseController;
-
-class YourController extends BaseController
-{}
-```
-
-**After:**
-
-```php
-namespace App\Controller\Http;
-
-use Luminova\Base\Controller;
-
-class YourController extends Controller
-{}
-```
-
----
-
-### CLI Controllers Update
-
-**Before:**
-
-```php
-namespace App\Controller\Cli;
-
-use Luminova\Base\BaseCommand;
-
-class YourCommand extends BaseCommand
-{}
-```
-
-**After:**
-
-```php
-namespace App\Controller\Cli;
-
-use Luminova\Base\Command;
-
-class YourCommand extends Command
-{}
-```
-
-### If Your Controller Name Is Already "Controller"
-
-If your file/class is literally named `Controller` or `Command` for CLI controller, you have two options:
-
-**Option A: Rename your class/file**
-Simple and clean.
-
-**Option B: Use an alias**
-
-in HTTP controllers:
-
-```php
-use Luminova\Base\Controller as BaseController;
-
-class Controller extends BaseController
-{}
-```
-
-in CLI controllers:
-
-```php
-use Luminova\Base\Command as BaseCommand;
-
-class Command extends BaseCommand
-{}
-```
-
-This avoids naming conflicts.
-
----
-
-### If Your HTTP Controller Used Validation
-
-The validation system in Luminova 3.6.8 has been updated.
-Controllers using the older validation methods must be adjusted.
-
-#### 1. Property Renamed
-
-The validation handler has been renamed:
-
-* **Old:** `$validate`
-* **New:** `$input`
-
-Any controller referring to `$this->validate` must now use `$this->input`.
-
----
-
-#### 2. Validation Method Signature Changed
-
-The old `validate()` method accepted an array of data.
-This is no longer supported.
-
-**New behavior:**
-
-* `validate()` now **requires the full request object**.
-* If you still want to validate from an array, use the new `setBody()` method before calling `validate()`.
-
----
-
-#### 3. New Validation Rules Added
-
-The validation engine now supports additional rules, including:
-
-`between`, `lat`, `lng`, `latlng`, `length`, `limit`, `size`, and others.
-
-You can extend your validation logic with these improved checks.
-
----
-
-### Before (Old Version)
-
-```php
-namespace App\Controller\Cli;
-
-use Luminova\Base\BaseCommand;
-
-class YourCommand extends BaseCommand
-{
-    public function yourMethod(): int
-    {
-      if($this->validate->validate($this->request->getBody())){
-        // ...
-      }
-    }
-}
-```
-
----
-
-### After (Updated Version: Using Request Object)
-
-```php
-namespace App\Controller\Cli;
-
-use Luminova\Base\BaseCommand;
-
-class YourCommand extends BaseCommand
-{
-    public function yourMethod(): int
-    {
-      if$this->input->validate($this->request){
-        // ...
-      }
-    }
-}
-```
-
----
-
-### After (Updated Version: Using Array Body)
-
-If your logic depends on validating a raw array:
-
-```php
-namespace App\Controller\Cli;
-
-use Luminova\Base\BaseCommand;
-
-class YourCommand extends BaseCommand
-{
-    public function yourMethod(): int
-    {
-      $this->input->setBody($this->request->getBody());
-      if($this->input->validate()){
-        // ...
-      }
-    }
-}
-```
-
----
-
-# Step 5: Update Your Application Class
-
-The core Luminova application class has been moved to a new namespace.
-Any project extending it must update its import path.
-
-### Application Namespace Change
-
-**Old location:**
-
-```php
-Luminova\Core\CoreApplication
-```
-
-**New location:**
-
-```php
-Luminova\Foundation\Core\Application
-```
-
-### Required Update
-
-**Before:**
+## Update Your Application and Controllers
+
+Update the parent classes in `app/Application.php`, `app/Kernel.php`, and your controllers. Update imports and type declarations in your own services, route callbacks, and router implementations that accept the framework application class.
+
+| In 3.9.4 | In 3.9.5 |
+| --- | --- |
+| `Luminova\Foundation\Core\Application` | `Luminova\Foundation\Core\AbstractApplication` |
+| `Luminova\Foundation\Core\ServiceKernel` | `Luminova\Foundation\Core\AbstractKernel` |
+| `Luminova\Base\Controller` | `Luminova\Base\Http\AbstractController` |
+| `Luminova\Base\Command` | `Luminova\Base\Cli\AbstractController` |
+| `Luminova\Base\Console` | `Luminova\Base\Cli\AbstractConsole` |
+
+For example, in `app/Application.php`, import `AbstractApplication` and keep your existing lifecycle methods in the application class.
 
 ```php
 namespace App;
 
-use Luminova\Core\CoreApplication;
+use Luminova\Foundation\Core\AbstractApplication;
 
-class Application extends CoreApplication
-{}
+class Application extends AbstractApplication
+{
+    protected function onCreate(): void
+    {
+        // Keep your existing application initialization here.
+    }
+}
 ```
 
-**After:**
+The previous classes in this table remain available as deprecated compatibility classes. Change the parent of your HTTP and CLI controllers in place. Keep their application namespaces and route definitions. Use the CLI controller base for commands handled by the application router and the console base for custom Novakit commands. Routable CLI controllers still implement `help(array $helps): int`.
+
+See the [application class](/foundation-classes/abstract-core-application-class.md), [service kernel](/foundation-classes/abstract-service-kernel.md), [HTTP controllers](/abstract-controller-classes/base-http-controllers.md), [routable CLI controllers](/abstract-controller-classes/base-routable-cli-command-controllers.md), and [Novakit console controllers](/abstract-controller-classes/base-novakit-cli-console-controllers.md) for the current class definitions.
+
+### Service kernel
+
+In `app/Kernel.php`, replace the `ServiceKernel` import and parent with `AbstractKernel`. Keep your custom service registrations and matching logic in `get()`, `has()`, and `shouldShareService()`. This example delegates all three methods to the framework defaults.
 
 ```php
-// /app/Application.php
-
 namespace App;
 
-use Luminova\Foundation\Core\Application as CoreApplication;
+use Luminova\Foundation\Core\AbstractKernel;
 
-class Application extends CoreApplication
-{}
+final class Kernel extends AbstractKernel
+{
+    public function shouldShareService(string $service): bool
+    {
+        return parent::shouldShareDefaultService($service);
+    }
+
+    public function get(string $service, mixed ...$arguments): object|string|null
+    {
+        return parent::getDefaultService($service, ...$arguments);
+    }
+
+    public function has(string $service): bool
+    {
+        return parent::isDefaultService($service);
+    }
+}
 ```
 
-The alias keeps your class name the same while pointing it to the updated framework class.
+### HTTP controller
+
+Replace `Luminova\Base\Controller` with `Luminova\Base\Http\AbstractController`. Keep the existing controller namespace and route attributes.
+
+```php
+namespace App\Controllers\Http;
+
+use Luminova\Attributes\Route;
+use Luminova\Base\Http\AbstractController;
+
+final class HealthController extends AbstractController
+{
+    #[Route('/health', methods: ['GET'])]
+    public function show(): int
+    {
+        return $this->view('health');
+    }
+}
+```
+
+The example expects an existing `health` view. Use your own view name when migrating a controller. [HTTP Controllers](/abstract-controller-classes/base-http-controllers.md)
+
+### Routable CLI controller
+
+Replace `Luminova\Base\Command` with `Luminova\Base\Cli\AbstractController`. Keep the command group, route attributes, and existing help method.
+
+```php
+namespace App\Controllers\Cli;
+
+use Luminova\Attributes\Command;
+use Luminova\Attributes\Group;
+use Luminova\Base\Cli\AbstractController;
+use Luminova\Command\Terminal;
+
+#[Group('reports')]
+final class ReportController extends AbstractController
+{
+    #[Command('status')]
+    public function status(): int
+    {
+        Terminal::writeln('Reports are available.');
+
+        return STATUS_SUCCESS;
+    }
+
+    public function help(array $helps): int
+    {
+        return STATUS_ERROR;
+    }
+}
+```
+
+### Custom Novakit console controller
+
+Replace `Luminova\Base\Console` with `Luminova\Base\Cli\AbstractConsole`. Keep your existing command registration. The console class implements `run(?array $params = null): int` and `help(array $helps): int`.
+
+```php
+namespace App\Controllers\Cli;
+
+use Luminova\Base\Cli\AbstractConsole;
+use Luminova\Command\Terminal;
+
+final class ReportConsole extends AbstractConsole
+{
+    protected string $name = 'report';
+
+    public function run(?array $params = null): int
+    {
+        Terminal::writeln('Reports are available.');
+
+        return STATUS_SUCCESS;
+    }
+
+    public function help(array $helps): int
+    {
+        return STATUS_ERROR;
+    }
+}
+```
+
+See [Novakit Console Controllers](/abstract-controller-classes/base-novakit-cli-console-controllers.md).
 
 ---
 
-# Step 6: Stop and Check
+## Update Custom Framework Extensions
 
-At this point you should have updated:
+If your project provides custom implementations or type declarations using any of these classes and interfaces, update them to the corresponding 3.9.5 names.
 
-* Your controllers
-* Your application class
-* Your view structure
+| In 3.9.4 | In 3.9.5 |
+| --- | --- |
+| `Luminova\Base\AIAgent` | `Luminova\Base\AbstractAiAgent` |
+| `Luminova\Base\Cache` | `Luminova\Base\AbstractCache` |
+| `Luminova\Base\Cookie` | `Luminova\Base\AbstractCookie` |
+| `Luminova\Base\Mailer` | `Luminova\Base\AbstractEmailTemplate` |
+| `Luminova\Base\Model` | `Luminova\Base\Database\AbstractModel` |
+| `Luminova\Base\Queue` | `Luminova\Base\AbstractTaskQueue` |
+| `Luminova\Base\SessionHandler` | `Luminova\Base\AbstractSessionHandler` |
+| `Luminova\Config\Configuration` | `Luminova\Base\AbstractConfig` |
+| `Luminova\Config\DatabaseConfig` | `Luminova\Base\Database\AbstractConfig` |
+| `Luminova\Database\Driver\Helpers\AbstractBaseDriver` | `Luminova\Database\Driver\Helpers\AbstractDatabaseDriver` |
+| `Luminova\Interface\Arrayable` | `Luminova\Interface\ArrayableInterface` |
+| `Luminova\Interface\Awaitable` | `Luminova\Interface\AwaitableInterface` |
 
-Open the project in your browser and make sure it loads without errors.
-If everything runs, you can continue following the latest Luminova documentation for any new features you want to adopt.
+The application and database configuration base classes share the short name `AbstractConfig`. Import the appropriate one for each configuration class. If you use both in the same file, import one with an alias, such as `use Luminova\Base\Database\AbstractConfig as DatabaseConfig;`.
 
-If you do see errors, they usually come from:
+### Application configuration
 
-* Old namespaces
-* Moved classes
-* Methods that have been relocated to dedicated modules
+Replace the `Luminova\Config\Configuration` import and parent in your application config classes with `Luminova\Base\AbstractConfig`. Keep your declared settings and defaults.
 
-Update them as needed, then continue with the remaining migration steps.
+```php
+namespace App\Config;
+
+use Luminova\Base\AbstractConfig;
+
+final class Reports extends AbstractConfig
+{
+    public int $retentionDays = 30;
+}
+```
+
+See [Application Configuration Base Class](/abstract-classes/base-configs.md).
+
+### Database configuration
+
+In `app/Config/Database.php`, replace `Luminova\Config\DatabaseConfig` with `Luminova\Base\Database\AbstractConfig`. Retain your connection settings and any backup server or shard definitions. This example shows the base class change with sharding disabled.
+
+```php
+namespace App\Config;
+
+use Luminova\Base\Database\AbstractConfig;
+
+class Database extends AbstractConfig
+{
+    public static bool $connectionSharding = false;
+    public static bool $shardFallbackOnError = false;
+}
+```
+
+See [Database Configuration Base Class](/abstract-classes/base-database-config.md) and [Database Connection](/database-classes/establishing-connection.md).
+
+### Database task queue
+
+In `app/Tasks/TaskQueue.php`, replace `Luminova\Base\Queue` with `Luminova\Base\AbstractTaskQueue`. Retain your queue table, task groups, and configuration. Implement `tasks(): ?array` to provide task definitions. Return `null` if the subclass has no predefined tasks and jobs are enqueued elsewhere in your application.
+
+```php
+namespace App\Tasks;
+
+use Luminova\Base\AbstractTaskQueue;
+
+class TaskQueue extends AbstractTaskQueue
+{
+    protected function tasks(): ?array
+    {
+        return [
+            ['handler' => 'App\Tasks\Jobs\ReportJob@run', 'arguments' => []],
+        ];
+    }
+}
+```
+
+Replace `ReportJob@run` with your existing job class and method. The example registers one predefined job using a class and instance method.
+
+Replace imports of `Luminova\Base\Helper\QueueTables` with `Luminova\Base\Helper\TaskQueueTables` if you maintain custom queue table definitions. The section below covers filesystem scheduled tasks. [Database Task Queue Base Class](/abstract-classes/base-database-task-queues.md) · [Database Task Queue Execution](/background-tasks/database-task-queue.md)
 
 ---
 
-# Other Important Changes
+## Migrate Filesystem Scheduled Tasks
 
-Several helper classes were moved into new namespaces.
-You will need to update your `use` statements accordingly.
+Move the definitions from the configuration that extended `Luminova\Config\CronTaskConfig` into `App\Tasks\TaskScheduler` in `app/Tasks/TaskScheduler.php`. Extend `Luminova\Base\AbstractTaskScheduler` and keep your definitions in `schedule(): void`.
 
-## Helper Function Changes
+Pass the handler class and method separately to `service()`. For instance, a task registered in 3.9.4 with `service(ReportCommand::class . '::generate')` now uses `service(ReportCommand::class, 'generate')`. Use `expression()` for cron expressions previously passed to `cronTime()`. Scheduled handlers must be public methods on a routable CLI controller or a Novakit console controller.
 
-Luminova 3.6.8 reorganized how helper functions are accessed.
+After migrating the definitions, regenerate the schedule and verify that the worker runs a task in your test environment.
 
-Most helper functions now require importing from the `Luminova\Funcs\*` namespace unless they are core PHP functions or part of the limited set of Luminova global helpers listed below.
+```bash
+php novakit cron:create --force
+php novakit cron:run
+```
 
-### Global Helper Functions (No Namespace Required)
-
-These functions remain globally available and do **not** require any namespace import.
-
-| Function                   | Purpose                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------ |
-| `json_validate()`          | Polyfill for PHP versions earlier than 8.3. Validates if a string contains valid JSON.  |
-| `array_is_list()`          | Polyfill for PHP versions earlier than 8.1. Determines if an array is a list.  |
-| `array_first()`            | Polyfill for PHP versions earlier than 8.5. Get first element of array.        |
-| `array_last()`             | Polyfill for PHP versions earlier than 8.5. Get last element of array.         |
-| `set_function()`           | Executes a PHP function dynamically, checking if the function is disabled before running it. |
-| `set_max_execution_time()` | Sets the script’s execution time limit only if the new timeout exceeds the current limit. |
-| `to_numeric()`             | Converts a numeric string to the correct numeric type (int or float).          |
-| `setenv()`                 | Sets an environment variable and can optionally write it into the `.env` file. |
-| `env()`                    | Retrieves the value of an environment variable.                                |   
-
-Any other Luminova helper functions **must** be accessed using the `Luminova\Funcs` namespace.
+Run `cron:create --force` once during migration. It rebuilds the lock file and resets task execution state, including last-run times and completion, failure, and retry counts. Keep `--force` out of recurring crontab entries. [Filesystem Task Scheduling](/background-tasks/filesystem-task-scheduling.md) · [Filesystem Task Queue](/background-tasks/filesystem-task-queue.md)
 
 ---
 
-#### Using Namespaced Helper Functions
+## Update Template Response Calls
 
-Update all reference to helper function with correct namespace import.
+Review code that uses `Luminova\Template\Response` or implements `Luminova\Interface\ContentResponseInterface`.
 
-**Direct Fully-Qualified Call**
+| In 3.9.4 | In 3.9.5 |
+| --- | --- |
+| `compress()` | `enableCompression()` |
+| `minify()` | `enableHtmlMinifier()` |
+| `header()` | `setHeader()` |
+| `headers()` | `setHeaders()` |
+| `content($body, $headers)` | Call `setHeaders($headers)` before `setContent($body)`. Setting content captures the current headers in the result. |
+| `failed()` | `asFailed()` to set the flag and `isFailed()` to read it |
+| `redirect($uri, $method)` | `redirect($uri, $useRefresh)`. Pass `true` for a Refresh header or omit the second argument to use Luminova’s automatic selection. It normally sends Location and uses Refresh on Microsoft IIS. |
 
-```php
-Luminova\Funcs\href('about');
-```
+Also update code that consumes return values. `clearRedirects()` returns `void`, and `getResult()` returns an array with `exit`, `status`, `headers`, and `contents`. Remove calls to the former public `getProtocolVersion()` method on the template response. Call `asFailed()` before `setContent()` if the result should carry an error exit code.
 
-**Import a Single Function**
+The namespaced `redirect()` and `back()` helpers also take the boolean `useRefresh` option. Set the HTTP status with their third argument, `status`. [Namespaced Helper Functions](/global-helpers/namespaced-helper-functions.md)
 
-```php
-use function Luminova\Funcs\href;
-
-href('about');
-```
-
-**Import Multiple Functions**
-
-```php
-use function Luminova\Funcs\{href, root};
-
-href('about');
-root('writeable/tmp/', 'file.txt');
-```
-
-This pattern keeps your code cleaner and avoids repeating long namespace paths.
+See [Template Response Handling](/templates/template-response-handling.md).
 
 ---
 
-## Helper Class Changes
+## Review Other Changed APIs
 
-| Old Namespace                   | New Namespace                               |
-| ------------------------------- | ------------------------------------------- |
-| `Luminova\Base\BaseConfig`       | `Luminova\Base\Configuration`                   |
-| `Luminova\Base\Base*`       | Drop prefix **Base** `Luminova\Base\*`                   |
-| `Luminova\Errors\ErrorHandler`       | `Luminova\Foundation\Error\Guard`                   |
-| `Luminova\Application\*`       | `Luminova\Foundation\Module\*`                   |
-| `Luminova\Library\Modules`       | `Luminova\Foundation\Module\Autoloader`                   |
-| `Luminova\Functions\Func`       | `Luminova\Common\Helpers`                   |
-| `Luminova\Functions\Maths`      | `Luminova\Common\Maths`                     |
-| `Luminova\Functions\IP`         | `Luminova\Utility\IP`                       |
-| `Luminova\Functions\Tor`        | Replace with `Luminova\Utility\IP::isTor()` |
-| `Luminova\Functions\Escape`     | `Luminova\Security\Escaper`                 |
-| `Luminova\Functions\Normalizer` | `Luminova\Http\Helper\Normalizer`           |
-| `Luminova\Storages\*` | `Luminova\Utility\Storage\*`           |
-| `Luminova\Seo\*` | `Luminova\Component\Seo\*`           |
-| `Luminova\Languages\*` | `Luminova\Component\Languages\*`           |
-| `Luminova\Optimization\Minification` | `Luminova\Component\Seo\Minifier`           |
-| `Luminova\Builder\*` | `Luminova\Component\Widget\*`           |
-| `Luminova\Email\*` | `Luminova\Utility\Email\*`           |
-| `Luminova\Arrays\ArrayUtil` | `Luminova\Utility\Collections\Arr`           |
-| `Luminova\Arrays\Listify` | `Luminova\Utility\String\Listify`           |
-| `Luminova\Utils\*` | `Luminova\Utility\*`           |
-| `Luminova\Utils\LazyObject` | `Luminova\Utility\LazyObject`           |
-| `Luminova\Utils\Interval` | `Luminova\Time\Interval`           |
-| `Luminova\Utils\Promise\FulfilledPromise` | `Luminova\Utility\Promise\Fulfilled`           |
-| `Luminova\Utils\Promise\RejectedPromise` | `Luminova\Utility\Promise\Rejected`           |
-| `Luminova\Utils\Promise\Promise::deferred()` | Standalone helper class `Luminova\Utility\Promise\Deferred`           |
-| `Luminova\Ai\*` | `Luminova\Utility\Ai\*`           |
-| `Luminova\Http\Client\Curl` | `Luminova\Http\Client\Novio`           |
-| `Luminova\Interface\AiInterface` | `Luminova\Interface\AIModelInterface`           |
-| `Luminova\Interface\ValidationInterface` | `Luminova\Interface\InputValidationInterface`           |
-| `Luminova\Interface\LazyInterface` | `Luminova\Interface\LazyObjectInterface`           |
-| `Luminova\Cookies\BaseCookie` | `Luminova\Base\Cookie`           |
-| `Luminova\Cookies\CookieFileJar` | `Luminova\Cookies\FileJar`           |
+Check these calls if your application uses the corresponding framework features.
 
-Update any old imports in your project.
+| Application code | What to change |
+| --- | --- |
+| Custom route dependency resolution | Replace `Luminova\Routing\DI` with `Luminova\Routing\DependencyResolver`. [Controller Dependency Injection](/routing/controllers-dependency-injection.md) |
+| Value formatting and identifier helpers | Replace `Luminova\Utility\Util` with `Formatter` for formatting and sanitization. Use `Random::identifier()` and `Validator::isIdentifier()` for deterministic identifiers. Both default to `sha256`. [Value Formatting](/utilities/values-formatting.md) · [Random](/utilities/randomizer.md) · [Value Validation](/utilities/values-validation.md) |
+| Awaitable tasks | Update custom future types to `AwaitableInterface`. For an awaitable, a `Fiber`, or a callable, use `Async::await()`. [Async and Fibers](/components/async-await-fiber.md) |
+| Custom task queue table definitions | Replace `Luminova\Base\Helper\QueueTables` with `Luminova\Base\Helper\TaskQueueTables` where you instantiate the helper. [Database Task Queues](/abstract-classes/base-database-task-queues.md) |
+| Database table definitions | Replace `getCreateQuery()` with `getQueryDefinition()` when retrieving the generated SQL. [Table Schema Definition](/database-classes/table-schema-definition.md) |
+| IP address lookups | `IP::info()` returns an associative array. Check `$result['success']`, then read `details` on success or `error` on failure. Update object property access and null checks accordingly. [Client IP Address](/http-request-handling/client-ip-address.md) |
+| Cron interval calculations | Pass the timezone as the named `timezone` argument to `CronInterval::convert()`. The second positional argument now accepts a reference time as a `DateTimeImmutable`. The method returns an interval string and throws `DateTimeException` for an invalid expression. |
+| Anonymous object deserialization | `Serializer::unserialize()` now returns `?object`. If your code expects to call the result as a closure, check that it is a `Closure` first. [Anonymous Object Serialization](/utilities/anonymous-serializer.md) |
+| Exception formatting | Replace `Error::sanitizeExceptionMessage()` with `Error::sanitize()`. For code using `Error::getApiErrorResponse()`, review the fields returned by `Error::toArray($exception, true)` and map the ones your API exposes. [Exception Handling](/error-handling/exception-handling.md) |
+| Custom retry responses | `Luminova::terminate()` accepts an integer or string for `$retry`. Existing integer delays still work. |
 
 ---
 
-# Encryption Changes
+## Verify the Upgrade
 
-The encryption module has been reorganized.
+- Open a web route and run a CLI route to verify that your controllers load.
+- Exercise custom kernel services and any configuration, cache, queue, or session extensions you updated.
+- Check redirects and response headers where your application sets them explicitly.
+- Run a scheduled task in your test environment if your project uses filesystem scheduling.
 
-### Crypter Namespace Change
-
-**Old:**
-
-```php
-use Luminova\Security\Crypter;
-```
-
-**New:**
+If a failure only shows an HTTP 500 response, check the application and PHP error logs. In a local environment, enable `debug.display.errors` in `.env` to diagnose framework errors. For a failure before the framework starts, temporarily enable PHP error reporting after the `declare` statement in `public/index.php`.
 
 ```php
-use Luminova\Security\Encryption\Crypter;
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
 ```
 
-No behavior changes, only location.
-
----
-
-# Password Handling Changes
-
-Password functions were removed from `Crypter` and placed into a dedicated class.
-
-### Before:
-
-```php
-use Luminova\Security\Crypter;
-
-Crypter::password();
-Crypter::isPassword();
-```
-
-### After:
-
-```php
-use Luminova\Security\Password;
-
-Password::hash();
-Password::verify();   // same as isValid()
-```
-
-This keeps password handling clean and independent.
-
----
-
-# Key Management Changes
-
-Key generation and validation have also been moved out of `Crypter`.
-
-### Before:
-
-```php
-use Luminova\Security\Crypter;
-
-Crypter::generateKey();
-Crypter::isKeyMatch();
-Crypter::isPrivateKey();
-```
-
-### After:
-
-```php
-use Luminova\Security\Encryption\Key;
-
-Key::newPublic();
-Key::newPrivate();
-Key::newKeyPair();
-Key::newRandom();
-
-Key::isMatch();
-Key::isPrivate();
-```
-
-This separates encryption keys from password utilities, making both clearer and easier to maintain.
-
----
-
-### Exception Handling
-
-Luminova 3.6.8 introduces a dedicated class for all exception and error codes.
-Older exception classes previously carried their own constants. That is no longer the case.
-
-A new `ErrorCode` class centralizes these values, and all framework exceptions now reference it.
-
-### Before
-
-```php
-use Luminova\Exceptions\RuntimeException;
-
-throw new RuntimeException('Error', RuntimeException::INVALID);
-```
-
-### After (Updated)
-
-```php
-use Luminova\Exceptions\RuntimeException;
-use Luminova\Exceptions\ErrorCode;
-
-throw new RuntimeException('Error', ErrorCode::INVALID);
-```
-
-Every exception type that previously used its own code constants must now use `ErrorCode::*` instead.
-
----
-
-### Cookies
-
-The framework dropped the longer name `CookieFileJar` to keep the cookie storage classes consistent. If your project used the old class, you must update the import.
-
-### Before
-
-```php
-use Luminova\Cookies\CookieFileJar;
-
-$jar = new CookieFileJar();
-```
-
-### After
-
-```php
-use Luminova\Cookies\FileJar;
-
-$jar = new FileJar();
-```
+Restore your error display settings and remove any temporary debugging lines before deploying.

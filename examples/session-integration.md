@@ -1,33 +1,35 @@
-# Backend Session and Login Management Examples
+# Keep Users Signed In with Luminova Sessions
 
 ***
 
 ## Overview
 
-Learn how to securely utilize Luminova's back-end session storage, to create, a simple user login with input validation.
+Configure a session manager and connect it to a model and login controller.
 
 ***
 
 ## Introduction
 
-Back-end session storage is a convenient way to temporarily store user data on the server. This data persists even after the user closes the browser window, depending on the session configuration. It is useful for various purposes such as session login management, user preferences, and tracking.
+A session keeps application state across requests. Set up the session manager first, then connect the login flow to a user model. Verify credentials before storing the user identifier in the session. See the [Handling User Login and Session Data](/sessions/session-handling.md).
+
+***
 
 ### Examples
 
-Initialize the session class with your proffered storage manager in your application controller class like `SessionManager` or `CookieManager`.
+Create the session in `App\Application` so your controllers use the same session instance. Set its storage name before calling `start()`.
 
 ```php
 // /app/Application.php
 namespace App;
 
 use Luminova\Sessions\Session;
-use Luminova\Sessions\Managers\Session as SessionManager;
-use Luminova\Foundation\Core\Application as CoreApplication;
+use Luminova\Sessions\Managers\SessionManager;
+use Luminova\Foundation\Core\AbstractApplication;
 
-class Application extends CoreApplication
+class Application extends AbstractApplication
 {
-	protected ?Session $session = null;
-    
+	public Session $session;
+
     protected function onCreate(): void
     {
 		$this->session = new Session(new SessionManager());
@@ -50,16 +52,10 @@ To set a new data if the key doesn't already exists use `add` method.
 $this->session->add('foo', 'bar');
 ```
 
-To set to a different storage without switching storage.
+Use the same storage name to read the values on a later request.
 
 ```php
-$this->session->setTo('foo', 'bar', 'new-storage-name');
-```
-
-To get from a different storage without switching storage.
-
-```php
-$this->session->getFrom('foo', 'old-storage-name');
+$foo = $this->session->get('foo', 'default value');
 ```
 
 To remove key from session storage.
@@ -68,13 +64,11 @@ To remove key from session storage.
 $this->session->remove('foo');
 ```
 
-> Depending on the context you are in accessing your session instance can be either `$this->session` or `$this->app->session`.
->
-> > If you are withing the `routes/my-context.php` you can access your session instance by `$app->session`.
+In `App\Application`, use `$this->session`. In an HTTP controller, use `$this->app->session`. Route files have access to the application as `$app`.
 
 ***
 
-### User Model Example 
+### User Model Example
 
 User model class example with custom method to retrieve user information by email instead of the default user id.
 
@@ -82,9 +76,10 @@ User model class example with custom method to retrieve user information by emai
 // /app/Models/User.php
 namespace App\Models;
 
-use Luminova\Base\Model as BaseModel;
+use Luminova\Database\Query\Builder;
+use Luminova\Base\Database\AbstractModel;
 
-class User extends BaseModel
+class User extends AbstractModel
 {
     /**
      * The table associated with the user model.
@@ -98,28 +93,28 @@ class User extends BaseModel
 
     /**
      * Custom method to find user by email.
-     * 
+     *
      * @param string $email
      * @param array|null $fields
-     * 
+     *
      * @return object|null
      */
     public function findByEmail(string $email, ?array $fields = null): ?object
     {
         $fields ??= [
-            'user_name', 
-            'user_password_hash', 
+            'user_name',
+            'user_password_hash',
             'user_id'
         ];
 
-        return $this->builder->table($this->table)
+        return Builder::table($this->table)
             ->where('email', '=', $email)
-            ->find($fields) ?: null;
+            ->find($fields)->get() ?: null;
     }
 }
 ```
 
----
+***
 
 ### User login Controller class example
 
@@ -129,35 +124,35 @@ This example will walk you through on how you can implement a login using Lumino
 // /app/Controllers/Http/UserController.php
 namespace App\Controllers\Http;
 
-use Luminova\Base\Controller;
-use Luminova\Attributes\Prefix;
-use Luminova\Attributes\Route;
-use Luminova\Security\Encryption\Crypter;
-use App\Errors\Controllers\ErrorController;
 use App\Models\User;
+use Luminova\Attributes\Route;
+use Luminova\Attributes\Prefix;
+use Luminova\Security\Password;
+use App\Errors\Controllers\AppError;
+use Luminova\Base\Http\AbstractController;
 
-#[Prefix(pattern: '/api/(:root)', onError: [ErrorController::class, 'onApiError'])]
-class UserController extends Controller
+#[Prefix(pattern: '/api/(:root)', onError: [AppError::class, 'onApiError'])]
+class UserController extends AbstractController
 {
     #[Route('/api/login', methods: ['POST'])]
- 	public function userLogin(): int 
+ 	public function userLogin(): int
 	{
-		if ($this->request->getBody() === []) {
+		if ($this->request->getParsedBody() === []) {
             echo 'Invalid request body';
             return STATUS_ERROR;
         }
 
-        if($this->app->session->online()){
+        if($this->app->session->isOnline()){
             echo "You are already logged in";
             return STATUS_SUCCESS;
         }
 
-        $this->validate->rules = [
+        $this->input->setRules([
             'email' => 'required|email',
             'password' => 'required|min(6)',
-        ];
+        ]);
 
-        $this->validate->errors = [
+        $this->input->setMessages([
             'email' => [
                 'required' => 'Email must not be empty',
                 'email' => 'Email address must be a valid email.'
@@ -166,27 +161,29 @@ class UserController extends Controller
                 'required' => 'Password must not be empty',
                 'min' => 'Password must not be less than 6 characters'
             ],
-        ];
+        ]);
 
-        if(!$this->validate->validate($this->request->getBody())){
-            echo $this->validate->getError();
+        if(!$this->input->validate($this->request)){
+            echo $this->input->getError();
 		    return STATUS_ERROR;
         }
 
         $password = $this->request->getPost("password");
-        $email = escape($this->request->getPost("email"));
+        $email = $this->request->getPost("email");
         $user = (new User())->findByEmail($email);
-    
+
         if(!$user){
-            echo 'Not matching email found.';
+            echo 'Invalid email or password.';
             return STATUS_ERROR;
         }
 
-        if(Crypter::verify($password, $user->user_password_hash)){
+        if(Password::verify($password, $user->user_password_hash)){
             $this->app->session->set('name', $user->user_name);
             $this->app->session->set('email', $email);
             $this->app->session->set('id', $user->user_id);
-            $this->app->session->synchronize(ip_address());
+            if (!$this->app->session->login($this->request->getClientIp())) {
+                return STATUS_ERROR;
+            }
 
             // Render view or redirect to view
             return $this->view('profile');
@@ -200,15 +197,14 @@ class UserController extends Controller
 
 Now you can access user information anywhere around your application.
 
-```php 
-if($this->app->session->online()){
+```php
+if($this->app->session->isOnline()){
 	// Do anything you want to do here...
     echo 'Welcome: ' . $this->app->session->get('name');
 }
 ```
-To logout simply call the clear method clear all session data.
-If you prefer not to clear all session data, you can pass your storage name to only clear the storage where you store your user session data.
+Call `logout()` to end the authenticated session. To remove application data from the current storage, call `clear()` separately.
 
-```php 
-$this->app->session->clear()
+```php
+$this->app->session->logout();
 ```

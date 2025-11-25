@@ -4,7 +4,7 @@
 
 ## Overview
 
-Factory is Luminova's utility class that provides class instance management without the need for class registration or configuration. However, you must initialize classes using predefined names.
+Create or reuse framework objects by their registered factory names.
 
 ***
 
@@ -21,23 +21,26 @@ Unlike the `Services` utility, Factory does not require configuration or registe
 To dynamically create an instance of a factory class, you can use the `Factory::methodName()`.
 
 ```php
-use Luminova\Application\Factory;
+use Luminova\Foundation\Module\Factory;
 $instance = Factory::cookie('foo', 'foo-value', [], true);
 ```
 
 **Global Helper Function**
 
-Additionally, there is a global helper function `factory()` available, which provides a convenient way to access factory instances.
+Additionally, there is a namespaced helper function `Luminova\Funcs\factory()` available, which provides a convenient way to access factory instances.
 
 ```php
-$instance = factory('cookie', 'foo', 'foo-value', [], true);
+use function Luminova\Funcs\factory;
+
+$instance = factory('cookie', true, 'foo', 'foo-value', []);
 ```
 
 ***
 
 ## Class Definition
 
-* Class namespace: `Luminova\Application\Factory`
+* Full namespace: `Luminova\Foundation\Module\Factory`
+* This class is final.
 
 ***
 
@@ -48,7 +51,7 @@ $instance = factory('cookie', 'foo', 'foo-value', [], true);
 Check if class is available in factories
 
 ```php
-public static has(string $factory): bool
+public static function has(string $factory): bool
 ```
 
 **Parameters:**
@@ -57,9 +60,9 @@ public static has(string $factory): bool
 |-----------|------|-------------|
 | `$factory` | **string** | The factory name. |
 
-**Return Value:**
+**Return:**
 
-`bool` - Return true if class is available in factories, false otherwise.
+`bool` - Returns `true` if the name is registered in the factory map.
 
 ***
 
@@ -68,7 +71,7 @@ public static has(string $factory): bool
 Delete a shared instance of factory class.
 
 ```php
-public static delete(string $factory): bool
+public static function delete(string $factory): bool
 ```
 
 **Parameters:**
@@ -77,7 +80,7 @@ public static delete(string $factory): bool
 |-----------|------|-------------|
 | `$factory` | **string** | The factory name. |
 
-**Return Value:**
+**Return:**
 `bool` - Return true if shared instance was deleted, false otherwise.
 
 ***
@@ -87,53 +90,37 @@ public static delete(string $factory): bool
 Clear all shared instance of factory.
 
 ```php
-public static clear(): void
+public static function clear(): void
 ```
 
 ***
 
-## Class Instance Methods
+For the application logger and HTTP client, see [the service kernel](/foundation-classes/abstract-service-kernel.md). For other application services, see [Service instances](/boot/service.md).
 
 ### service
 
 Return shared service class instance.
 
 ```php
-public static service(): Luminova\Application\Services
+public static function service(): Service
 ```
 
-**Return Value:**
+**Return:**
 
-`Luminova\Application\Services` - Return instance of service class
+`Luminova\Foundation\Module\Service` - Return instance of service class
 
 ***
 
-### functions
+## Factory Names
 
-Utility function helper class.
-
-```php
-public static functions(bool $shared = true): Luminova\Application\Functions
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
-
-**Return Value** 
-
-`Functions` - Instance of the utility function helper class.
-
-***
+The following dynamic calls forward their constructor arguments to the indicated class. A direct call uses an optional trailing boolean for sharing. The `factory()` helper takes the sharing flag before constructor arguments.
 
 ### session
 
 Server-side user session class.
 
 ```php
-public static session(?Luminova\Interface\SessionManagerInterface $manager = null, bool $shared = true): Luminova\Sessions\Session
+public static function session(?Luminova\Interface\SessionManagerInterface $manager = null, bool $shared = true): Luminova\Sessions\Session
 ```
 
 **Parameters:**
@@ -143,7 +130,7 @@ public static session(?Luminova\Interface\SessionManagerInterface $manager = nul
 | `$params` | **SessionManagerInterface&#124;null** | Session storage interface. |
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Session` - Instance of the server-side user session class.
 
@@ -154,7 +141,7 @@ public static session(?Luminova\Interface\SessionManagerInterface $manager = nul
 Client-side cookie class.
 
 ```php
-public static cookie(string $name, mixed $value = '', array $options = [], bool $shared = true): Luminova\Cookies\Cookie
+public static function cookie(string $name, mixed $value = '', CookieConfig|array $options = [], bool $shared = true): Luminova\Cookies\Cookie
 ```
 
 **Parameters:**
@@ -163,10 +150,10 @@ public static cookie(string $name, mixed $value = '', array $options = [], bool 
 |-----------|------|-------------|
 | `$name` | **string** | Cookie name. |
 | `$value` | **string** | Cookie value. |
-| `$options` | **array** | Optional cookie options. |
+| `$options` | `array<array-key, mixed>` | Optional cookie options. |
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Cookie` - Instance of the client-side cookie class.
 
@@ -177,7 +164,7 @@ public static cookie(string $name, mixed $value = '', array $options = [], bool 
 Time task utility class.
 
 ```php
-public static task(bool $shared = true): Luminova\Time\Task
+public static function task(bool $shared = true): Luminova\Time\Task
 ```
 
 **Parameters:**
@@ -186,29 +173,9 @@ public static task(bool $shared = true): Luminova\Time\Task
 |-----------|------|-------------|
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Task` - Instance of the time task utility class.
-
-***
-
-### modules
-
-PSR-4 Module autoloader and file importer class.
-
-```php
-public static modules(bool $shared = true): Luminova\Library\Modules
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
-
-**Return Value** 
-
-`Modules` - Instance of the PSR-4 Module autoloader and file importer class.
 
 ***
 
@@ -217,7 +184,7 @@ public static modules(bool $shared = true): Luminova\Library\Modules
 Application translation class.
 
 ```php
-public static language(?string $locale = null, bool $shared = true): Luminova\Component\Languages\Translator
+public static function language(?string $locale = null, bool $shared = true): Luminova\Components\Languages\Translator
 ```
 
 **Parameters:**
@@ -227,38 +194,18 @@ public static language(?string $locale = null, bool $shared = true): Luminova\Co
 | `$locale` | **string&#124;null** | Locale for translation. |
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Translator` - Instance of the application translation class.
 
 ***
 
-### logger
-
-PSR logger class.
-
-```php
-public static logger(bool $shared = true): \Psr\Log\LoggerInterface
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
-
-**Return Value** 
-
-`LoggerInterface` - Instance of the PSR logger class.
-
-***
-
-### fileManager
+### filesystem
 
 File manager class.
 
 ```php
-public static fileManager(bool $shared = true): Luminova\Utility\Storage\FileManager
+public static function filesystem(bool $shared = true): Luminova\Storage\Filesystem
 ```
 
 **Parameters:**
@@ -267,7 +214,7 @@ public static fileManager(bool $shared = true): Luminova\Utility\Storage\FileMan
 |-----------|------|-------------|
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `FileManager` - Instance of the file manager class.
 
@@ -278,7 +225,7 @@ public static fileManager(bool $shared = true): Luminova\Utility\Storage\FileMan
 Input validation class.
 
 ```php
-public static validate(bool $shared = true): Luminova\Security\Validation
+public static function validate(bool $shared = true): Luminova\Security\Validation
 ```
 
 **Parameters:**
@@ -287,7 +234,7 @@ public static validate(bool $shared = true): Luminova\Security\Validation
 |-----------|------|-------------|
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Validation` - Instance of the input validation class.
 
@@ -298,17 +245,19 @@ public static validate(bool $shared = true): Luminova\Security\Validation
 Render response class.
 
 ```php
-public static response(int $status = 200, bool $shared = true): Luminova\Template\Response
+public static function response(string|array|object|null $content = null, int $status = 200, array $headers = [], bool $shared = true): Luminova\Template\Response
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `$status` | **int** | HTTP response status code. Default is `200`. |
+| `$content` | `string&#124;array<array-key, mixed>&#124;object&#124;null` | Optional response content (default `null`). |
+| `$status` | `int` | HTTP response status code (default `200`). |
+| `$headers` | `array<string, mixed>` | Response header map (default `[]`). |
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Response` - Instance of the render response class.
 
@@ -319,7 +268,7 @@ public static response(int $status = 200, bool $shared = true): Luminova\Templat
 HTTP Request class.
 
 ```php
-public static request(bool $shared = true): Luminova\Http\Request
+public static function request(bool $shared = true): Luminova\Http\Request
 ```
 
 **Parameters:**
@@ -328,30 +277,9 @@ public static request(bool $shared = true): Luminova\Http\Request
 |-----------|------|-------------|
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Request` - Instance of the HTTP Request class.
-
-***
-
-### network
-
-HTTP Network request class.
-
-```php
-public static network(?Luminova\Interface\ClientInterface $client = null, bool $shared = true): Luminova\Interface\NetworkInterface
-```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `$client` | **ClientInterface&#124;null** | HTTP client instance. |
-| `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
-
-**Return Value** 
-
-`NetworkInterface` - Instance of the HTTP Network request class.
 
 ***
 
@@ -360,7 +288,7 @@ public static network(?Luminova\Interface\ClientInterface $client = null, bool $
 This method can be used to call all methods withing a giving class class or list all extenders.
 
 ```php
-public static caller(bool $shared = true): Luminova\Application\Caller
+public static function caller(bool $shared = true): Luminova\Foundation\Module\Caller
 ```
 
 **Parameters:**
@@ -369,6 +297,16 @@ public static caller(bool $shared = true): Luminova\Application\Caller
 |-----------|------|-------------|
 | `$shared` | **bool** | Whether to return a shared instance. Default is `true`. |
 
-**Return Value** 
+**Return Value**
 
 `Caller` - Instance of the Caller class.
+
+***
+
+### Other factory names
+
+| Name | Class | Constructor arguments |
+|---|---|---|
+| `escaper` | `Luminova\Security\Escaper` | Optional encoding, default `utf-8`. |
+| `renderer`, `fileResponse` | `Luminova\Storage\Renderer` | Storage directory, then optional ETag and weak ETag flags. |
+| `notification` | `Luminova\Notifications\Firebase\Notification` | Optional service account configuration, default `ServiceAccount.json`. |
